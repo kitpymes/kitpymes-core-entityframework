@@ -13,7 +13,7 @@ namespace Kitpymes.Core.EntityFramework.Tests
     /// volvía a llamar a Commit sobre una transacción ya confirmada (con un proveedor relacional, InvalidOperationException
     /// después de haber guardado).
     /// La BD en memoria no tiene transacciones de verdad: aquí se prueba el estado de la unidad de trabajo, no la
-    /// base de datos.
+    /// base de datos (un segundo Commit en memoria no lanza; el fallo relacional no se reproduce aquí).
     /// </summary>
     [TestClass]
     public class EntityFrameworkUnitOfWorkTransactionTests
@@ -63,6 +63,7 @@ namespace Kitpymes.Core.EntityFramework.Tests
             Assert.AreEqual(2, await context.Set<FakeEntity>().CountAsync().ConfigureAwait(false), "No se han guardado las dos entidades.");
         }
 
+        // Guarda: pasa también con el código anterior; comprueba que sin OpenTransaction no aparece ninguna.
         [TestMethod]
         public void Save_SinTransaccion_NoAbreNinguna()
         {

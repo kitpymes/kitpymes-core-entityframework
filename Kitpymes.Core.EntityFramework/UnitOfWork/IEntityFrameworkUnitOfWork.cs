@@ -17,18 +17,21 @@ namespace Kitpymes.Core.EntityFramework
     public interface IEntityFrameworkUnitOfWork
     {
         /// <summary>
-        /// Obtiene un valor para realizar transacciones.
+        /// Obtiene la transacción abierta con <see cref="OpenTransaction"/> o <see cref="OpenTransactionAsync"/>.
         /// </summary>
+        /// <remarks>
+        /// <para>Es null fuera de una transacción: antes de abrirla y después de cada Save o SaveAsync, que la confirman y la liberan (o la deshacen si fallan).</para>
+        /// </remarks>
         IDbContextTransaction Transaction { get; }
 
         /// <summary>
-        /// Abrir una conexión a una bade de datos.
+        /// Abrir una conexión a una base de datos.
         /// </summary>
         /// <param name="isolationLevel">Especifica el comportamiento de bloqueo de transacciones para la conexión.</param>
         void OpenTransaction(IsolationLevel isolationLevel = IsolationLevel.ReadCommitted);
 
         /// <summary>
-        /// Abrir una conexión a una bade de datos.
+        /// Abrir una conexión a una base de datos.
         /// </summary>
         /// <param name="isolationLevel">Especifica el comportamiento de bloqueo de transacciones para la conexión.</param>
         /// <returns>Task.</returns>

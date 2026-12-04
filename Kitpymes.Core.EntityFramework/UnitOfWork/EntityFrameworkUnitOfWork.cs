@@ -62,7 +62,13 @@ public abstract class EntityFrameworkUnitOfWork<TDbContext> : IEntityFrameworkUn
         {
             Context.WithChangeTracker(useChangeTracker).SaveChanges();
 
-            Transaction?.Commit();
+            // Una transacción confirmada se libera: el siguiente Save, sin OpenTransaction, no la vuelve a confirmar.
+            if (Transaction is not null)
+            {
+                Transaction.Commit();
+                Transaction.Dispose();
+                Transaction = null!;
+            }
         }
         catch
         {
@@ -79,9 +85,12 @@ public abstract class EntityFrameworkUnitOfWork<TDbContext> : IEntityFrameworkUn
         {
             await Context.WithChangeTracker(useChangeTracker).SaveChangesAsync().ConfigureAwait(false);
 
+            // Una transacción confirmada se libera: el siguiente Save, sin OpenTransaction, no la vuelve a confirmar.
             if (Transaction is not null)
             {
                 await Transaction.CommitAsync().ConfigureAwait(false);
+                await Transaction.DisposeAsync().ConfigureAwait(false);
+                Transaction = null!;
             }
         }
         catch

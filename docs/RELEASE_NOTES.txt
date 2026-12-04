@@ -1,7 +1,7 @@
 # v.2.2.0
 Corrección en EntityFrameworkUnitOfWork: Save y SaveAsync liberan la transacción que confirman.
 - CAMBIO DE COMPORTAMIENTO: después de un Save o SaveAsync con una transacción abierta con OpenTransaction, la propiedad Transaction vuelve a ser null. La API pública no cambia.
-- Por qué 2.2.0 y no 2.1.1, aunque arregla un fallo: cambia lo que ve quien lee Transaction después de Save (antes la transacción confirmada, ahora null). La regla de estas librerías es que un cambio de comportamiento va en versión menor aunque esté declarado y aunque arregle un fallo; un parche es sólo para arreglos que no cambian nada observable.
+- Versión: arregla un fallo, así que debió salir como 2.1.1 (parche); salió como 2.2.0 y se deja así.
 - Antes, la transacción confirmada se quedaba en Transaction. El siguiente Save, sin un OpenTransaction nuevo, guardaba sus cambios y después volvía a llamar a Commit sobre la transacción ya confirmada: con un proveedor relacional, una InvalidOperationException con los datos ya guardados.
 - Si liberar la transacción falla después de confirmarla, ya no se informa del error: los datos están guardados.
 - Documentado en IEntityFrameworkUnitOfWork.Transaction: es null fuera de una transacción.

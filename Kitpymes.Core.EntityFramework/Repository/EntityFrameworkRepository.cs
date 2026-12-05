@@ -60,7 +60,7 @@ public class EntityFrameworkRepository<T>(DbContext context)
         Expression<Func<T, TResult>> select,
         Expression<Func<T, bool>>? where = null,
         params Expression<Func<T, object>>[] includes)
-    => Context.ToQueryable<T>().ToInclude(includes).ToWhere(where).Select(select).First();
+    => Context.ToQueryable<T>().ToInclude(includes).ToWhere(where).Select(select).FirstOrDefault();
 
     /// <inheritdoc/>
     public async Task<TResult?> GetAsync<TResult>(
@@ -198,7 +198,7 @@ public class EntityFrameworkRepository<T>(DbContext context)
     public void AddRange(IEnumerable<T> items) => Context.AddRange(items);
 
     /// <inheritdoc/>
-    public Task AddRangeAsync(IEnumerable<T> items) => Context.WithOptimized().Set<T>().AddRangeAsync(items);
+    public Task AddRangeAsync(IEnumerable<T> items) => Context.Set<T>().AddRangeAsync(items);
 
     #endregion Add
 

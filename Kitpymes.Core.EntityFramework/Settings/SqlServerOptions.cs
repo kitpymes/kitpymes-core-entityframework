@@ -108,9 +108,9 @@ namespace Kitpymes.Core.EntityFramework
         /// </summary>
         /// <param name="enabled">Si se permite o no.</param>
         /// <returns>SqlServerOptions.</returns>
-        public new SqlServerOptions WithAllowDeleteOutsideDevelopment(bool enabled = true)
+        public SqlServerOptions WithAllowDeleteOutsideDevelopment(bool enabled = true)
         {
-            base.WithAllowDeleteOutsideDevelopment(enabled);
+            SqlServerSettings.AllowDeleteOutsideDevelopment = enabled;
 
             return this;
         }
@@ -121,9 +121,9 @@ namespace Kitpymes.Core.EntityFramework
         /// </summary>
         /// <param name="enabled">Si se permite o no.</param>
         /// <returns>SqlServerOptions.</returns>
-        public new SqlServerOptions WithAllowCreateOrMigrateOutsideDevelopment(bool enabled = true)
+        public SqlServerOptions WithAllowCreateOrMigrateOutsideDevelopment(bool enabled = true)
         {
-            base.WithAllowCreateOrMigrateOutsideDevelopment(enabled);
+            SqlServerSettings.AllowCreateOrMigrateOutsideDevelopment = enabled;
 
             return this;
         }

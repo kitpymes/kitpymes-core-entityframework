@@ -96,9 +96,11 @@ public static class EntityFrameworkDependencyInjection
 
         var entityFrameworkSettings = sqlServerSettings as EntityFrameworkSettings;
 
+        var sensitiveData = services.ToSensitiveDataLogging(sqlServerSettings);
+
         entityFrameworkSettings.DbContextOptions = dbContextOptions => dbContextOptions
             .UseSqlServer(sqlServerSettings.Connection, sqlServerSettings.SqlServerOptions)
-            .WithLogError(sqlServerSettings.LogErrors == true);
+            .WithLogError(sqlServerSettings.LogErrors == true, sensitiveData);
 
         var context = services.LoadContext<TDbContext>(entityFrameworkSettings);
 
@@ -118,8 +120,6 @@ public static class EntityFrameworkDependencyInjection
             where TDbContext : EntityFrameworkDbContext
     {
         var settings = sqlServerOptions.ToConfigureOrDefault().SqlServerSettings;
-
-        services.ToThrowIfUnsafeOutsideDevelopment(settings);
 
         return services.LoadSqlServer<TDbContext>(settings);
     }
@@ -144,8 +144,6 @@ public static class EntityFrameworkDependencyInjection
     {
         var settings = sqlServerOptions.ToConfigureOrDefault().SqlServerSettings;
 
-        services.ToThrowIfUnsafeOutsideDevelopment(settings);
-
         return services.LoadSqlServer<TDbContext, TUnitOfWork>(settings);
     }
 
@@ -169,9 +167,11 @@ public static class EntityFrameworkDependencyInjection
             .AddScoped<EntityFrameworkDbContext, TDbContext>()
             .AddScoped<IEntityFrameworkUnitOfWork, TUnitOfWork>();
 
+        var sensitiveData = services.ToSensitiveDataLogging(settings);
+
         settings.DbContextOptions = dbContextOptions => dbContextOptions
                 .UseSqlServer(settings.Connection, settings.SqlServerOptions)
-                .WithLogError(settings.LogErrors == true);
+                .WithLogError(settings.LogErrors == true, sensitiveData);
 
         return services.LoadContext<TDbContext>(settings);
     }
@@ -239,6 +239,8 @@ public static class EntityFrameworkDependencyInjection
     {
         var settings = entityFrameworkSettings.ToThrowIfNullOrEmpty();
 
+        services.ToThrowIfUnsafeOutsideDevelopment(settings);
+
         var context = services
             .AddDbContextFactory<TDbContext>(settings.DbContextOptions, ServiceLifetime.Scoped)
                 .ToService<TDbContext>()
@@ -267,11 +269,15 @@ public static class EntityFrameworkDependencyInjection
 
     // Hasta la 2.2.0, WithDelete, WithCreate y WithMigrate de SqlServerOptions no llegaban a la configuración y no
     // hacían nada. Desde la 2.3.0 se aplican, pero fuera de Development sólo con un permiso dado desde código: un
-    // WithDelete() olvidado no puede borrar la base de producción. Antes de tocar la base. Los demás caminos
-    // (LoadContext, LoadDatabase, LoadSqlServer con SqlServerSettings) siguen como en la 2.2.0 hasta la 3.0.0.
-    private static void ToThrowIfUnsafeOutsideDevelopment(this IServiceCollection services, SqlServerSettings settings)
+    // WithDelete() olvidado no puede borrar la base de producción. Antes de tocar la base y en todos los caminos (también
+    // si la configuración de SqlServerOptions se pasa a mano). Lo que no viene de esos With (appsettings, la propiedad
+    // asignada a mano) sigue como en la 2.2.0 hasta la 3.0.0.
+    private static void ToThrowIfUnsafeOutsideDevelopment(this IServiceCollection services, EntityFrameworkSettings settings)
     {
-        if (settings.Delete != true && settings.Create != true && settings.Migrate != true)
+        var delete = settings.Delete == true && settings.DeleteFromSqlServerOptions && !settings.AllowDeleteOutsideDevelopment;
+        var createOrMigrate = (settings.Create == true || settings.Migrate == true) && settings.CreateOrMigrateFromSqlServerOptions && !settings.AllowCreateOrMigrateOutsideDevelopment;
+
+        if (!delete && !createOrMigrate)
         {
             return;
         }
@@ -285,12 +291,19 @@ public static class EntityFrameworkDependencyInjection
 
         Verify.ToThrowIf(
             $"WithDelete borra la base al arrancar y el entorno es '{environment}', no Development: no se ejecuta. Si de verdad hay que borrarla fuera de Development, WithAllowDeleteOutsideDevelopment().",
-            () => settings.Delete == true && !settings.AllowDeleteOutsideDevelopment);
+            () => delete);
 
         Verify.ToThrowIf(
             $"WithCreate o WithMigrate cambian la base al arrancar y el entorno es '{environment}', no Development: no se ejecutan. Para permitirlo fuera de Development, WithAllowCreateOrMigrateOutsideDevelopment().",
-            () => (settings.Create == true || settings.Migrate == true) && !settings.AllowCreateOrMigrateOutsideDevelopment);
+            () => createOrMigrate);
     }
+
+    // WithLogErrors de SqlServerOptions, que hasta la 2.2.0 no hacía nada, no vuelca los valores de los parámetros
+    // (datos personales) fuera de Development. LogErrors de appsettings sigue como en la 2.2.0.
+    private static bool ToSensitiveDataLogging(this IServiceCollection services, EntityFrameworkSettings settings)
+        => settings.LogErrors != true
+            || !settings.LogErrorsFromSqlServerOptions
+            || string.Equals(services.ToEnvironmentName(), Environments.Development, StringComparison.OrdinalIgnoreCase);
 
     // El entorno de la aplicación: el IHostEnvironment registrado (el que registran WebApplication y el host de .NET)
     // y, si no hay ninguno, ASPNETCORE_ENVIRONMENT o DOTNET_ENVIRONMENT. Sin nada, Production, como el host de .NET.

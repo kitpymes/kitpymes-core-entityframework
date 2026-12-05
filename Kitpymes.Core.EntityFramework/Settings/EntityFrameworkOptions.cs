@@ -8,6 +8,7 @@
 namespace Kitpymes.Core.EntityFramework
 {
     using System;
+    using Kitpymes.Core.Shared.Extensions;
     using Microsoft.EntityFrameworkCore;
 
     /*
@@ -25,9 +26,25 @@ namespace Kitpymes.Core.EntityFramework
     public class EntityFrameworkOptions
     {
         /// <summary>
+        /// Inicializa una nueva instancia de la clase <see cref="EntityFrameworkOptions"/>.
+        /// </summary>
+        public EntityFrameworkOptions()
+            : this(new EntityFrameworkSettings())
+        {
+        }
+
+        /// <summary>
+        /// Inicializa una nueva instancia de la clase <see cref="EntityFrameworkOptions"/> sobre una configuración
+        /// derivada, para que las opciones de la clase base escriban en ella.
+        /// </summary>
+        /// <param name="entityFrameworkSettings">Configuración que rellenan las opciones.</param>
+        protected EntityFrameworkOptions(EntityFrameworkSettings entityFrameworkSettings)
+            => EntityFrameworkSettings = entityFrameworkSettings.ToThrowIfNullOrEmpty(nameof(entityFrameworkSettings));
+
+        /// <summary>
         /// Obtiene la configuración de la entity framework.
         /// </summary>
-        public EntityFrameworkSettings EntityFrameworkSettings { get; private set; } = new EntityFrameworkSettings();
+        public EntityFrameworkSettings EntityFrameworkSettings { get; }
 
         /// <summary>
         /// Configuración del contexto.

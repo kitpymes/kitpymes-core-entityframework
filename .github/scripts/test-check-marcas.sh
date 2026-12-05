@@ -53,6 +53,9 @@ repo 'contenido'           malo  b.txt         'hola zzmarca'
 repo 'nombre del fichero'  malo  .zzmarca.json 'limpio'
 repo '.gitignore'          malo  .gitignore    '.otra-marca/'
 repo 'limpio'              bueno b.txt         'nada que ver'
+d=$(mktemp -d); ( cd "$d" && git init -q && printf 'limpio\n' > a.txt && ln -s .zzmarca/x enlace && git add -A ) > /dev/null 2>&1
+if (cd "$d" && bash "$check" --repo > /dev/null 2>&1); then echo "::error::Repo 'destino de un enlace': lo deja pasar."; mal=1; else echo "Repo 'destino de un enlace': malo."; fi
+rm -rf "$d"
 d=$(mktemp -d); ( cd "$d" && git init -q ) > /dev/null 2>&1
 if (cd "$d" && bash "$check" --repo > /dev/null 2>&1); then echo "::error::Repo vacío: pasa sin mirar nada."; mal=1; else echo "Repo vacío: falla."; fi
 rm -rf "$d"

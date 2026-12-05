@@ -26,6 +26,14 @@ if [ "${1:-}" = "--repo" ]; then
     rc=0; printf '%s\n' "$f" | grep -qiE -- "$MARCAS_PATRON" || rc=$?
     [ "$rc" -le 1 ] || falla "No se pudo comprobar el nombre del fichero número $n."
     if [ "$rc" = 0 ]; then encontrados+=" (nombre del fichero número $n)"; continue; fi
+    # Un enlace simbólico guarda en git su destino: se mira el destino, no lo que apunta.
+    if [ -L "$f" ]; then
+      destino=$(readlink -- "$f") || falla "No se pudo leer el enlace número $n."
+      rc=0; printf '%s\n' "$destino" | grep -qiE -- "$MARCAS_PATRON" || rc=$?
+      [ "$rc" -le 1 ] || falla "No se pudo comprobar el enlace número $n."
+      [ "$rc" = 0 ] && encontrados+=" (destino del enlace número $n)"
+      continue
+    fi
     [ -f "$f" ] || continue
     rc=0; grep -qaiE -- "$MARCAS_PATRON" "$f" || rc=$?
     [ "$rc" -le 1 ] || falla "No se pudo leer $f."

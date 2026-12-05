@@ -45,6 +45,16 @@ patron=$(grep -o 'secrets\.MARCAS_PATRON\b' "$amc" | wc -l)
 todas=$(grep -oiw 'secrets' "$cic" | wc -l)
 patron=$(grep -o 'secrets\.MARCAS_PATRON\b' "$cic" | wc -l)
 [ "$todas" = "$patron" ] || falla "ci.yml sólo puede nombrar MARCAS_PATRON, como secrets.MARCAS_PATRON ($todas menciones de secrets)."
+# El job marcas toma el patrón del secreto en sus dos pasos (commits y ficheros), y la ci no fija el SHA-256: con
+# MARCAS_SHA256 en la ci, check-marcas.sh aceptaría cualquier patrón.
+[ "$patron" -ge 2 ] || falla "ci.yml no toma MARCAS_PATRON del secreto en los dos pasos del job marcas."
+grep -q 'MARCAS_SHA256' "$cic" && falla "ci.yml fija MARCAS_SHA256: el SHA-256 sólo lo fijan check-marcas.sh y auto-merge.yml."
+grep -qE '(^|[^A-Za-z0-9_])MARCAS_PATRON=' "$(dirname "$0")/check-marcas.sh" && falla "check-marcas.sh asigna MARCAS_PATRON."
+
+# Sin anclas ni alias de YAML: con ellos, un env del job marcas o de decidir se copiaría a otro job sin nombrar
+# el secreto, y las reglas de arriba no lo verían.
+grep -nE '(:[[:space:]]+|^[[:space:]]*-[[:space:]]+)[&*][A-Za-z0-9_-]+[[:space:]]*$|<<:' "$amc" "$cic" | sed 's/^/  /' > "$lineas"
+[ -s "$lineas" ] && { cat "$lineas"; falla "anclas o alias de YAML en auto-merge.yml o ci.yml (líneas de arriba)."; }
 
 # MARCAS_PATRON, sólo en los jobs que miran marcas: marcas en ci.yml; decidir y fusionar en auto-merge.yml.
 enjob() { awk -v permitidos="$2" '

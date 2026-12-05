@@ -123,7 +123,6 @@ jobs:
 
   # En cada rama, tests de mutación con Stryker.NET: mide si los tests detectan fallos metidos
   # a propósito. Un mutante que sobrevive es un test que falta. La puntuación sale en el resumen.
-  # Se muta cada proyecto que tiene su proyecto de tests al lado (Kitpymes.X -> Kitpymes.X.Tests).
   # Umbral (Sebastián, 05/12): el de mutacion-umbral.txt. Empieza en la nota de hoy redondeada hacia
   # abajo, como mucho 80, y sólo puede subir. El fichero está fuera de .github para que un PR que lo
   # sube se fusione solo; la comprobación de que no baja está aquí, y esto sólo lo fusiona Sebastián.
@@ -145,6 +144,7 @@ jobs:
         run: |
           bash .github/scripts/test-check-mutacion.sh
           bash .github/scripts/test-check-umbral-mutacion.sh
+          bash .github/scripts/test-check-proyectos-mutacion.sh
 
       - name: Umbral de mutación (no baja respecto a master)
         id: umbral
@@ -156,14 +156,17 @@ jobs:
       - name: Instalar Stryker.NET
         run: dotnet tool install -g dotnet-stryker --version 5.1.0
 
+      # Se muta cada librería con su proyecto de tests al lado (Kitpymes.X -> Kitpymes.X.Tests). Una librería
+      # sin tests tiene que estar en .github/mutacion-sin-tests.txt, y un proyecto de tests sin su librería falla.
       - name: Mutación
+        env:
+          UMBRAL: ${{ steps.umbral.outputs.valor }}
         run: |
           mkdir -p mutacion
+          proyectos=$(bash .github/scripts/check-proyectos-mutacion.sh .)
           n=0
-          for t in $(git ls-files 'Kitpymes.*.Tests/*.Tests.csproj'); do
-            src=$(basename "$t" .Tests.csproj)
-            [ -f "$src/$src.csproj" ] || continue
-            (cd "$(dirname "$t")" && dotnet stryker --project "$src.csproj" --reporter markdown --reporter json --reporter progress --break-at ${{ steps.umbral.outputs.valor }} --output "../mutacion/$src") || exit 1
+          for src in $proyectos; do
+            (cd "$src.Tests" && dotnet stryker --project "$src.csproj" --reporter markdown --reporter json --reporter progress --break-at "$UMBRAL" --output "../mutacion/$src") || exit 1
             n=$((n + 1))
           done
           echo "$n" > mutacion/proyectos
@@ -171,7 +174,11 @@ jobs:
       # Además de --break-at, el umbral se comprueba sobre los informes: si no hay ningún proyecto
       # mutado, falta un informe o un informe no cuenta ningún mutante, falla en vez de pasar en verde.
       - name: Umbral de mutación sobre los informes
-        run: python3 .github/scripts/check-mutacion.py ${{ steps.umbral.outputs.valor }} "$(cat mutacion/proyectos)" $(find mutacion -name mutation-report.json)
+        env:
+          UMBRAL: ${{ steps.umbral.outputs.valor }}
+        run: |
+          mapfile -t informes < <(find mutacion -name mutation-report.json)
+          python3 .github/scripts/check-mutacion.py "$UMBRAL" "$(cat mutacion/proyectos)" "${informes[@]}"
 
       - name: Resumen
         if: always()

@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Prueba check-umbral-mutacion.sh en un repo de git temporal: tiene que fallar sin fichero, con un
-# valor que no es un entero de 1 a 100 y si el umbral baja respecto a la rama base; y pasar si se
+# valor que no es un entero de 1 a 100, si la rama base no existe y si el umbral baja respecto a ella; y pasar si se
 # queda igual, si sube o si la rama base aún no tiene el fichero.
 set -u
 script="$(cd "$(dirname "$0")" && pwd)/check-umbral-mutacion.sh"
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
-cd "$dir"
+cd "$dir" || exit 1
 git init -q -b principal
 git -c user.name=prueba -c user.email=prueba@localhost commit -q --allow-empty -m inicio
 git branch sin-fichero
@@ -35,6 +35,8 @@ espera 0 50 principal
 espera 0 $'50\r\n' principal
 espera 0 80 principal
 espera 0 16 sin-fichero
+espera 1 50 no-existe
+espera 1 080 principal
 
 # Lo que escribe es el valor, sin espacios.
 printf '72\n' > umbral.txt

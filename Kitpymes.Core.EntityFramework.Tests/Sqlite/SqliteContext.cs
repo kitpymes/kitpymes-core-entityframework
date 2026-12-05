@@ -122,8 +122,8 @@ namespace Kitpymes.Core.EntityFramework.Tests.Sqlite
 
         public string ConnectionString { get; } = $"Data Source={Path.Combine(Path.GetTempPath(), $"kpy-ef-{Guid.NewGuid():N}.db")};Pooling=False";
 
-        public SqliteContext NewContext()
-            => new(new DbContextOptionsBuilder<SqliteContext>().UseSqlite(ConnectionString).WithoutModelCache().Options);
+        public SqliteContext NewContext(params Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor[] interceptors)
+            => new(new DbContextOptionsBuilder<SqliteContext>().UseSqlite(ConnectionString).WithoutModelCache().AddInterceptors(interceptors).Options);
 
         public long Tables(string name)
         {

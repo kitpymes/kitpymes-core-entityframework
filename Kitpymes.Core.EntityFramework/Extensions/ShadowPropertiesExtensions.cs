@@ -69,7 +69,7 @@ public static class ShadowPropertiesExtensions
     ///     </item>
     ///     <item>
     ///         <term>IRowVersion</term>
-    ///         <description>Agrega y configura la propiedad "IRowVersion.RowVersion" | Type: long | Required: true.</description>
+    ///         <description>Agrega y configura la propiedad "IRowVersion.RowVersion" | Type: long | Required: true | ConcurrencyToken: true.</description>
     ///     </item>
     /// </list>
     /// </summary>
@@ -136,7 +136,7 @@ public static class ShadowPropertiesExtensions
 
                     if (typeof(IRowVersion).IsAssignableFrom(entity))
                     {
-                        modelBuilder?.Entity(entity).Property<long>(IRowVersion.RowVersion).IsRequired();
+                        modelBuilder?.Entity(entity).Property<long>(IRowVersion.RowVersion).IsRequired().IsConcurrencyToken();
                     }
                 }
             }

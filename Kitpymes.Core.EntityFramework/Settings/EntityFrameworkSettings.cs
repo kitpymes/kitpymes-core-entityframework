@@ -136,7 +136,7 @@ public class EntityFrameworkSettings
     }
 
     /// <summary>
-    /// Obtiene un valor que indica si <c>LoadSqlServer</c> con <c>SqlServerOptions</c> puede borrar la base al arrancar
+    /// Obtiene un valor que indica si un <c>WithDelete</c> de <c>SqlServerOptions</c> puede borrar la base al arrancar
     /// fuera del entorno Development. Por defecto, no: lanza. Se activa desde código, con
     /// <c>SqlServerOptions.WithAllowDeleteOutsideDevelopment</c>; el enlace de la configuración por defecto no lo toca.
     /// </summary>
@@ -144,8 +144,8 @@ public class EntityFrameworkSettings
     public bool AllowDeleteOutsideDevelopment { get; internal set; }
 
     /// <summary>
-    /// Obtiene un valor que indica si <c>LoadSqlServer</c> con <c>SqlServerOptions</c> puede crear o migrar la base al
-    /// arrancar fuera del entorno Development. Por defecto, no: lanza. Se activa desde código, con
+    /// Obtiene un valor que indica si un <c>WithCreate</c> o <c>WithMigrate</c> de <c>SqlServerOptions</c> puede cambiar
+    /// la base al arrancar fuera del entorno Development. Por defecto, no: lanza. Se activa desde código, con
     /// <c>SqlServerOptions.WithAllowCreateOrMigrateOutsideDevelopment</c>; el enlace de la configuración por defecto no
     /// lo toca.
     /// </summary>

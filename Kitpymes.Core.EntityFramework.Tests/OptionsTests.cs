@@ -22,8 +22,8 @@ namespace Kitpymes.Core.EntityFramework.Tests
         {
             var settings = new EntityFrameworkOptions().WithMigrate(false).EntityFrameworkSettings;
 
-            Assert.IsFalse(settings.Migrate);
-            Assert.IsTrue(settings.Create);
+            Assert.IsFalse(settings.Migrate, "WithMigrate(false) activa Migrate.");
+            Assert.IsTrue(settings.Create, "WithMigrate(false) no activa Create.");
         }
 
         [TestMethod]

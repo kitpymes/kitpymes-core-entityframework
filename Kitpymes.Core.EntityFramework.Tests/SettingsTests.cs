@@ -1,3 +1,4 @@
+using Kitpymes.Core.Shared.Util;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Kitpymes.Core.EntityFramework.Tests
@@ -81,10 +82,32 @@ namespace Kitpymes.Core.EntityFramework.Tests
         }
 
         [TestMethod]
+        public void EntityFrameworkOptions_DerivadaSinAjustes_Lanza()
+        {
+            Assert.ThrowsExactly<SharedException>(() => new DerivedOptions(null!));
+        }
+
+        [TestMethod]
+        public void EntityFrameworkOptions_Derivada_EscribeEnSusAjustes()
+        {
+            var settings = new SqlServerSettings();
+
+            new DerivedOptions(settings).WithCreate().WithDelete().WithLogErrors(true);
+
+            Assert.IsTrue(settings.Create);
+            Assert.IsTrue(settings.Delete);
+            Assert.IsTrue(settings.LogErrors);
+        }
+
+        [TestMethod]
         public void DatabaseSettings_IsMemoryDbProvider()
         {
             Assert.IsTrue(new DatabaseSettings { DbProvider = "Memory" }.IsMemoryDbProvider);
             Assert.IsFalse(new DatabaseSettings { DbProvider = "SqlServer" }.IsMemoryDbProvider);
+        }
+
+        private sealed class DerivedOptions(EntityFrameworkSettings settings) : EntityFrameworkOptions(settings)
+        {
         }
     }
 }

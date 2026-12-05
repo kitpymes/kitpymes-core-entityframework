@@ -25,9 +25,19 @@ namespace Kitpymes.Core.EntityFramework
     public class SqlServerOptions : EntityFrameworkOptions
     {
         /// <summary>
+        /// Inicializa una nueva instancia de la clase <see cref="SqlServerOptions"/>. Las opciones heredadas
+        /// (<c>WithCreate</c>, <c>WithMigrate</c>, <c>WithDelete</c>, <c>WithLogErrors</c>) escriben en
+        /// <see cref="SqlServerSettings"/>, que es lo que usa <c>LoadSqlServer</c>.
+        /// </summary>
+        public SqlServerOptions()
+            : base(new SqlServerSettings())
+        {
+        }
+
+        /// <summary>
         /// Obtiene la configuración de sql server.
         /// </summary>
-        public SqlServerSettings SqlServerSettings { get; private set; } = new SqlServerSettings();
+        public SqlServerSettings SqlServerSettings => (SqlServerSettings)EntityFrameworkSettings;
 
         /// <summary>
         /// Conexión de la base de datos.

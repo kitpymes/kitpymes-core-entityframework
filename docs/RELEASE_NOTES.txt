@@ -1,3 +1,17 @@
+# v.2.3.0
+Siete correcciones encontradas al probar contra una base de datos de verdad (SQLite) y dos miembros nuevos. Versión menor por la API nueva; ninguna quita ni cambia API pública.
+
+- EntityFrameworkUnitOfWork.Save y SaveAsync: el booleano useChangeTracker se pasaba como usuario a WithChangeTracker, así que siempre pasaban por el ChangeTracker y, con entidades auditadas, lanzaban InvalidCastException.
+  - CAMBIO DE COMPORTAMIENTO: Save(useChangeTracker: false) ya no toca la auditoría ni hace el borrado lógico. Save() firma la auditoría con el nuevo ChangeTrackerUserId (protegido y virtual, null por defecto): con entidades auditadas hay que sobrescribirlo en la unidad de trabajo, o lanza SharedException.
+- IRowVersion: toda modificación lanzaba DbUpdateConcurrencyException (comparaba con != dos object). Ahora sólo lanza si la versión cambió.
+  - CAMBIO DE COMPORTAMIENTO: RowVersion pasa a ser token de concurrencia. Si otro usuario modificó la fila después de leerla, SaveChanges lanza DbUpdateConcurrencyException en vez de pisarlo. La columna no cambia; quien use migraciones verá el cambio en la instantánea del modelo, sin operaciones en la base.
+- CAMBIO DE COMPORTAMIENTO: WithActiveFilter y WithDeleteFilter juntos se combinan. Antes el segundo sustituía al primero y las entidades inactivas seguían saliendo.
+- WithMigrate activaba Create, no Migrate (hacía lo mismo que WithCreate). Ahora activa Migrate y desactiva Create.
+- SqlServerOptions: WithCreate, WithMigrate, WithDelete y WithLogErrors no llegaban a SqlServerSettings, que es lo que usa LoadSqlServer, y se perdían. Para ello, EntityFrameworkOptions tiene un constructor protegido nuevo que recibe la configuración que rellena.
+- EntityFrameworkRepository.Get<TResult> sin coincidencias devuelve null, como GetAsync<TResult>. Antes lanzaba InvalidOperationException.
+- EntityFrameworkRepository.AddRangeAsync ya no deja todo el contexto sin seguimiento ni carga diferida.
+- Pruebas: transacciones, unidad de trabajo, filtros, propiedades de sombra, concurrencia y cierre de la conexión contra SQLite; ConfigureAwait(false) medido con un contexto de sincronización. Mutación: del 16 % al 80 % o más.
+
 # v.2.2.0
 Corrección en EntityFrameworkUnitOfWork: Save y SaveAsync liberan la transacción que confirman.
 - CAMBIO DE COMPORTAMIENTO: después de un Save o SaveAsync con una transacción abierta con OpenTransaction, la propiedad Transaction vuelve a ser null. La API pública no cambia.

@@ -99,7 +99,7 @@ namespace Kitpymes.Core.EntityFramework.Tests.Sqlite
             using var db = new SqliteDatabase();
             using var context = db.NewContext();
 
-            Assert.IsTrue(context.Model.FindEntityType(typeof(AuditedEntity))!.FindProperty(IRowVersion.RowVersion)!.IsConcurrencyToken);
+            Assert.IsTrue(context.Model.FindEntityType(typeof(AuditedEntity))!.FindProperty(IRowVersion.RowVersion)!.IsConcurrencyToken, "RowVersion no es token de concurrencia.");
         }
     }
 }

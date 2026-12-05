@@ -89,7 +89,7 @@ public static class ChangeTrackerExtensions
                             {
                                 var rowVersion = entry.Property(IRowVersion.RowVersion);
 
-                                if (rowVersion.OriginalValue != rowVersion.CurrentValue)
+                                if (!Equals(rowVersion.OriginalValue, rowVersion.CurrentValue))
                                 {
                                     var message = "El registro que intentó editar fue modificado por otro usuario después de obtener el valor original.";
 

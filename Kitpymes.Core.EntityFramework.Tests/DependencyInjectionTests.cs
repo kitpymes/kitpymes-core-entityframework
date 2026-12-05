@@ -1,0 +1,195 @@
+using System;
+using System.Linq;
+using Kitpymes.Core.EntityFramework.Tests.Sqlite;
+using Kitpymes.Core.Shared.Util;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+namespace Kitpymes.Core.EntityFramework.Tests
+{
+    /// <summary>
+    /// Registro de Entity Framework: proveedor, nombre de la base en memoria, crear, borrar y migrar, y el registro de
+    /// errores.
+    /// </summary>
+    [TestClass]
+    public class DependencyInjectionTests
+    {
+        private const string SqlServerConnection = "Server=localhost;Database=kpy;Trusted_Connection=True;TrustServerCertificate=True";
+
+        [TestMethod]
+        public void LoadInMemoryDatabase_ConNombre_UsaEsaBase()
+        {
+            var nombre = Guid.NewGuid().ToString();
+            using (var context = new ServiceCollection().LoadInMemoryDatabase<SqliteContext>(databaseName: nombre))
+            {
+                context.Add(new StaticEntity { Name = "uno" });
+                context.SaveChanges();
+            }
+
+            using var misma = new ServiceCollection().LoadInMemoryDatabase<SqliteContext>(databaseName: nombre);
+            using var otra = new ServiceCollection().LoadInMemoryDatabase<SqliteContext>(databaseName: Guid.NewGuid().ToString());
+
+            Assert.AreEqual(1, misma.Set<StaticEntity>().Count());
+            Assert.AreEqual(0, otra.Set<StaticEntity>().Count(), "No usa el nombre de base que se le da.");
+        }
+
+        [TestMethod]
+        public void LoadInMemoryDatabase_RegistraErrores()
+        {
+            using var context = new ServiceCollection().LoadInMemoryDatabase<SqliteContext>(databaseName: Guid.NewGuid().ToString());
+
+            Assert.IsTrue(CoreOptions(context).IsSensitiveDataLoggingEnabled);
+            Assert.IsTrue(CoreOptions(context).DetailedErrorsEnabled);
+        }
+
+        [TestMethod]
+        public void LoadContext_SinCrearNiMigrar_NoCreaLasTablas()
+        {
+            using var db = new SqliteFileDatabase(create: false);
+
+            using var context = new ServiceCollection().LoadContext<SqliteContext>(options => options.WithOptions(o => o.UseSqlite(db.ConnectionString)));
+
+            Assert.AreEqual(0, db.Tables(nameof(StaticEntity)));
+        }
+
+        [TestMethod]
+        public void LoadContext_ConCreate_CreaLasTablas()
+        {
+            using var db = new SqliteFileDatabase(create: false);
+
+            using var context = new ServiceCollection().LoadContext<SqliteContext>(options => options.WithOptions(o => o.UseSqlite(db.ConnectionString)).WithCreate());
+
+            Assert.AreEqual(1, db.Tables(nameof(StaticEntity)), "WithCreate no crea la base.");
+            Assert.AreEqual(0, db.Tables("__EFMigrationsHistory"), "WithCreate migra.");
+        }
+
+        [TestMethod]
+        public void LoadContext_ConMigrate_Migra()
+        {
+            using var db = new SqliteFileDatabase(create: false);
+
+            using var context = new ServiceCollection().LoadContext<SqliteContext>(options => options.WithOptions(o => o.UseSqlite(db.ConnectionString)).WithMigrate());
+
+            Assert.AreEqual(1, db.Tables("__EFMigrationsHistory"), "WithMigrate no migra.");
+        }
+
+        [TestMethod]
+        public void LoadContext_ConDeleteYCreate_EmpiezaDeCero()
+        {
+            using var db = new SqliteFileDatabase();
+            using (var seed = db.NewContext())
+            {
+                seed.Add(new StaticEntity { Name = "vieja" });
+                seed.SaveChanges();
+            }
+
+            using var context = new ServiceCollection().LoadContext<SqliteContext>(options => options.WithOptions(o => o.UseSqlite(db.ConnectionString)).WithDelete().WithCreate());
+
+            Assert.AreEqual(0, context.Set<StaticEntity>().Count(), "WithDelete no borra la base.");
+        }
+
+        [TestMethod]
+        public void LoadContext_SinDelete_ConservaLosDatos()
+        {
+            using var db = new SqliteFileDatabase();
+            using (var seed = db.NewContext())
+            {
+                seed.Add(new StaticEntity { Name = "vieja" });
+                seed.SaveChanges();
+            }
+
+            using var context = new ServiceCollection().LoadContext<SqliteContext>(options => options.WithOptions(o => o.UseSqlite(db.ConnectionString)).WithCreate());
+
+            Assert.AreEqual(1, context.Set<StaticEntity>().Count());
+        }
+
+        [TestMethod]
+        public void LoadContext_SinOpciones_Lanza()
+        {
+            Assert.ThrowsExactly<SharedException>(() => new ServiceCollection().LoadContext<SqliteContext>((EntityFrameworkSettings)null!));
+        }
+
+        [TestMethod]
+        public void LoadDatabase_Memory_RegistraElContexto()
+        {
+            var services = new ServiceCollection();
+            services.AddSingleton(new DatabaseSettings { DbProvider = "Memory" });
+
+            services.LoadDatabase<SqliteContext>();
+
+            using var scope = services.BuildServiceProvider().CreateScope();
+            Assert.IsFalse(scope.ServiceProvider.GetRequiredService<SqliteContext>().Database.IsRelational());
+        }
+
+        [TestMethod]
+        public void LoadDatabase_SqlServer_RegistraElContexto()
+        {
+            var services = new ServiceCollection();
+            services.AddSingleton(new DatabaseSettings { DbProvider = "SqlServer", SqlServerSettings = new SqlServerSettings { Connection = SqlServerConnection } });
+
+            services.LoadDatabase<SqliteContext>();
+
+            using var scope = services.BuildServiceProvider().CreateScope();
+            Assert.AreEqual("Microsoft.EntityFrameworkCore.SqlServer", scope.ServiceProvider.GetRequiredService<SqliteContext>().Database.ProviderName);
+        }
+
+        [TestMethod]
+        public void LoadDatabase_ProveedorNoSoportado_Lanza()
+        {
+            var services = new ServiceCollection();
+            services.AddSingleton(new DatabaseSettings { DbProvider = "SQLite" });
+
+            var exception = Assert.ThrowsExactly<SharedException>(() => services.LoadDatabase<SqliteContext>());
+
+            StringAssert.Contains(exception.Message, "Unsupported database provider: SQLite");
+        }
+
+        [TestMethod]
+        public void LoadDatabase_ConInterfaz_RegistraLaInterfaz()
+        {
+            var services = new ServiceCollection();
+            services.AddSingleton(new DatabaseSettings { DbProvider = "Memory" });
+
+            services.LoadDatabase<IEntityFrameworkDbContext, SqliteContext>();
+
+            Assert.IsTrue(services.Any(x => x.ServiceType == typeof(IEntityFrameworkDbContext) && x.ImplementationType == typeof(SqliteContext)));
+        }
+
+        [TestMethod]
+        public void LoadSqlServer_SinAjustes_Lanza()
+        {
+            Assert.ThrowsExactly<SharedException>(() => new ServiceCollection().LoadSqlServer<SqliteContext>((SqlServerSettings?)null));
+        }
+
+        [TestMethod]
+        public void LoadSqlServer_LogErrors_DecideElRegistroDeErrores()
+        {
+            using var con = new ServiceCollection().LoadSqlServer<SqliteContext>(options => options.WithConnectionString(SqlServerConnection).WithLogErrors(true));
+            using var sin = new ServiceCollection().LoadSqlServer<SqliteContext>(options => options.WithConnectionString(SqlServerConnection).WithLogErrors(false));
+
+            Assert.IsTrue(CoreOptions(con).IsSensitiveDataLoggingEnabled, "LogErrors no registra los errores.");
+            Assert.IsFalse(CoreOptions(sin).IsSensitiveDataLoggingEnabled, "Registra los errores sin LogErrors.");
+        }
+
+        [TestMethod]
+        public void LoadSqlServer_ConUnidadDeTrabajo_RegistraContextoYUnidad()
+        {
+            var services = new ServiceCollection();
+
+            using var context = services.LoadSqlServer<SqliteContext, SqliteUnitOfWork>(options => options.WithConnectionString(SqlServerConnection).WithLogErrors(true));
+
+            Assert.IsTrue(services.Any(x => x.ServiceType == typeof(EntityFrameworkDbContext) && x.ImplementationType == typeof(SqliteContext)));
+            Assert.IsTrue(services.Any(x => x.ServiceType == typeof(IEntityFrameworkUnitOfWork) && x.ImplementationType == typeof(SqliteUnitOfWork)));
+            Assert.AreEqual("Microsoft.EntityFrameworkCore.SqlServer", context.Database.ProviderName);
+            Assert.IsTrue(CoreOptions(context).IsSensitiveDataLoggingEnabled, "LogErrors no registra los errores.");
+
+            using var sin = new ServiceCollection().LoadSqlServer<SqliteContext, SqliteUnitOfWork>(options => options.WithConnectionString(SqlServerConnection));
+            Assert.IsFalse(CoreOptions(sin).IsSensitiveDataLoggingEnabled, "Registra los errores sin LogErrors.");
+        }
+
+        private static CoreOptionsExtension CoreOptions(DbContext context)
+            => context.GetService<IDbContextOptions>().FindExtension<CoreOptionsExtension>()!;
+    }
+}

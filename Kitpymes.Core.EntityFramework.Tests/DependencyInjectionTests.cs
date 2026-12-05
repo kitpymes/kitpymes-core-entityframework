@@ -4,6 +4,7 @@ using Kitpymes.Core.EntityFramework.Tests.Sqlite;
 using Kitpymes.Core.Shared.Util;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
@@ -224,6 +225,112 @@ namespace Kitpymes.Core.EntityFramework.Tests
             using var context = Services(Environments.Production).LoadContext<SqliteContext>(options => options.WithOptions(o => o.UseSqlite(db.ConnectionString)));
 
             Assert.AreEqual(0, context.Set<StaticEntity>().Count());
+        }
+
+        [TestMethod]
+        public void LoadContext_ConDelete_FueraDeDevelopment_PermitidoDesdeCodigo_Borra()
+        {
+            using var db = new SqliteFileDatabase();
+            using (var seed = db.NewContext())
+            {
+                seed.Add(new StaticEntity { Name = "vieja" });
+                seed.SaveChanges();
+            }
+
+            using var context = Services(Environments.Production).LoadContext<SqliteContext>(options => options
+                .WithOptions(o => o.UseSqlite(db.ConnectionString))
+                .WithDelete()
+                .WithCreate()
+                .WithAllowDeleteOutsideDevelopment()
+                .WithAllowCreateOrMigrateOutsideDevelopment());
+
+            Assert.AreEqual(0, context.Set<StaticEntity>().Count());
+        }
+
+        [TestMethod]
+        public void LoadContext_ConDelete_PermitidoSoloBorrar_CrearSigueLanzando()
+        {
+            using var db = new SqliteFileDatabase();
+
+            var exception = Assert.ThrowsExactly<SharedException>(() => Services(Environments.Production).LoadContext<SqliteContext>(options => options
+                .WithOptions(o => o.UseSqlite(db.ConnectionString))
+                .WithDelete()
+                .WithCreate()
+                .WithAllowDeleteOutsideDevelopment()));
+
+            StringAssert.Contains(exception.Message, "WithAllowCreateOrMigrateOutsideDevelopment");
+            Assert.AreEqual(1, db.Tables(nameof(StaticEntity)), "Borra antes de comprobar que puede crear.");
+        }
+
+        [TestMethod]
+        public void LoadContext_ConMigrate_FueraDeDevelopment_PermitidoDesdeCodigo_Migra()
+        {
+            using var db = new SqliteFileDatabase(create: false);
+
+            using var context = Services(Environments.Production).LoadContext<SqliteContext>(options => options
+                .WithOptions(o => o.UseSqlite(db.ConnectionString))
+                .WithMigrate()
+                .WithAllowCreateOrMigrateOutsideDevelopment());
+
+            Assert.AreEqual(1, db.Tables("__EFMigrationsHistory"));
+        }
+
+        [TestMethod]
+        public void LoadContext_SinIHostEnvironment_UsaLaVariableDeEntorno()
+        {
+            using var db = new SqliteFileDatabase(create: false);
+
+            WithoutEnvironmentVariables(() =>
+            {
+                System.Environment.SetEnvironmentVariable("ASPNETCORE_ENVIRONMENT", "Development");
+                using var context = new ServiceCollection().LoadContext<SqliteContext>(options => options.WithOptions(o => o.UseSqlite(db.ConnectionString)).WithCreate());
+            });
+
+            Assert.AreEqual(1, db.Tables(nameof(StaticEntity)));
+
+            WithoutEnvironmentVariables(() =>
+            {
+                System.Environment.SetEnvironmentVariable("DOTNET_ENVIRONMENT", "Production");
+                Assert.ThrowsExactly<SharedException>(() => new ServiceCollection().LoadContext<SqliteContext>(options => options.WithOptions(o => o.UseSqlite(db.ConnectionString)).WithDelete()));
+            });
+        }
+
+        [TestMethod]
+        public void LoadContext_DevelopmentSinDistinguirMayusculas()
+        {
+            using var db = new SqliteFileDatabase(create: false);
+
+            using var context = Services("development").LoadContext<SqliteContext>(options => options.WithOptions(o => o.UseSqlite(db.ConnectionString)).WithCreate());
+
+            Assert.AreEqual(1, db.Tables(nameof(StaticEntity)));
+        }
+
+        [TestMethod]
+        public void LoadSqlServer_PermisosLleganASqlServerSettings()
+        {
+            var options = new SqlServerOptions().WithAllowDeleteOutsideDevelopment().WithAllowCreateOrMigrateOutsideDevelopment();
+
+            Assert.IsTrue(options.SqlServerSettings.AllowDeleteOutsideDevelopment);
+            Assert.IsTrue(options.SqlServerSettings.AllowCreateOrMigrateOutsideDevelopment);
+        }
+
+        [TestMethod]
+        public void Permisos_NoSeActivanDesdeLaConfiguracion()
+        {
+            var configuration = new ConfigurationBuilder()
+                .AddInMemoryCollection(new System.Collections.Generic.Dictionary<string, string?>
+                {
+                    ["SqlServerSettings:Delete"] = "true",
+                    ["SqlServerSettings:AllowDeleteOutsideDevelopment"] = "true",
+                    ["SqlServerSettings:AllowCreateOrMigrateOutsideDevelopment"] = "true",
+                })
+                .Build();
+            var settings = new SqlServerSettings();
+            configuration.GetSection("SqlServerSettings").Bind(settings);
+
+            Assert.IsTrue(settings.Delete);
+            Assert.IsFalse(settings.AllowDeleteOutsideDevelopment, "La configuración permite borrar fuera de Development.");
+            Assert.IsFalse(settings.AllowCreateOrMigrateOutsideDevelopment, "La configuración permite crear o migrar fuera de Development.");
         }
 
         [TestMethod]

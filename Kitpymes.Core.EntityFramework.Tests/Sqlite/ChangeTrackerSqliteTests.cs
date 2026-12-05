@@ -378,6 +378,9 @@ namespace Kitpymes.Core.EntityFramework.Tests.Sqlite
             Assert.IsFalse(fija.FindProperty(IStatic.IsStatic)!.IsNullable);
             Assert.IsNull(fija.FindProperty(IAuditedCreation.CreatedDate), "Pone auditoría a una entidad que no la tiene.");
             Assert.IsNull(fija.FindProperty(ITenant.TenantId));
+            Assert.IsNull(fija.FindProperty(IDefault.IsDefault), "Pone IsDefault a una entidad que no es IDefault.");
+            Assert.IsNull(fija.FindProperty(INotVisible.IsNotVisible), "Pone IsNotVisible a una entidad que no es INotVisible.");
+            Assert.IsNull(audited.FindProperty(IStatic.IsStatic), "Pone IsStatic a una entidad que no es IStatic.");
 
             var fuera = context.Model.FindEntityType(typeof(NotMappedEntity))!;
             Assert.IsNull(fuera.FindProperty(IRowVersion.RowVersion));

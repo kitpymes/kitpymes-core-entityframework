@@ -28,6 +28,13 @@ public abstract class EntityFrameworkUnitOfWork<TDbContext> : IEntityFrameworkUn
     /// <inheritdoc/>
     public IDbContextTransaction Transaction { get; private set; } = null!;
 
+    /// <summary>
+    /// Obtiene el usuario que firma la auditoría cuando <c>Save</c> pasa por el <c>ChangeTracker</c>
+    /// (<c>useChangeTracker</c> a true). Por defecto, ninguno: con entidades auditadas hay que sobrescribirlo,
+    /// o <c>Save</c> lanza <c>SharedException</c> porque falta el usuario.
+    /// </summary>
+    protected virtual object? ChangeTrackerUserId => null;
+
     private TDbContext Context { get; }
 
     #region Transaction
@@ -60,7 +67,9 @@ public abstract class EntityFrameworkUnitOfWork<TDbContext> : IEntityFrameworkUn
     {
         try
         {
-            Context.WithChangeTracker(useChangeTracker).SaveChanges();
+            // Antes, WithChangeTracker(useChangeTracker) caía en WithChangeTracker<bool>(userId: useChangeTracker):
+            // corría siempre y con el bool como usuario.
+            Context.WithChangeTracker(ChangeTrackerUserId, useChangeTracker).SaveChanges();
 
             // Una transacción confirmada se libera: el siguiente Save, sin OpenTransaction, no la vuelve a confirmar.
             if (Transaction is not null)
@@ -85,7 +94,7 @@ public abstract class EntityFrameworkUnitOfWork<TDbContext> : IEntityFrameworkUn
     {
         try
         {
-            await Context.WithChangeTracker(useChangeTracker).SaveChangesAsync().ConfigureAwait(false);
+            await Context.WithChangeTracker(ChangeTrackerUserId, useChangeTracker).SaveChangesAsync().ConfigureAwait(false);
 
             // Una transacción confirmada se libera: el siguiente Save, sin OpenTransaction, no la vuelve a confirmar.
             if (Transaction is not null)

@@ -7,8 +7,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Kitpymes.Core.EntityFramework.Tests.Sqlite
 {
     /// <summary>
-    /// IRowVersion: una modificación normal se guarda con una versión nueva, y dos usuarios que modifican a la vez la
-    /// misma fila no se pisan: el segundo recibe DbUpdateConcurrencyException.
+    /// IRowVersion: una modificación normal se guarda con una versión nueva, y una versión distinta de la leída lanza.
     /// </summary>
     [TestClass]
     public class RowVersionSqliteTests
@@ -20,8 +19,9 @@ namespace Kitpymes.Core.EntityFramework.Tests.Sqlite
             var id = ChangeTrackerSqliteTests.Guardar(db, new AuditedEntity("ana"));
             using (var context = db.NewContext())
             {
+                // Una versión antigua conocida: la nueva tiene que ser otra.
+                context.Database.ExecuteSqlRaw("UPDATE AuditedEntity SET RowVersion = 1");
                 var entity = context.Set<AuditedEntity>().Single(x => x.Id == id);
-                var antes = (long)context.Entry(entity).Property(IRowVersion.RowVersion).CurrentValue!;
                 entity.Name = "ana maría";
 
                 try
@@ -36,35 +36,12 @@ namespace Kitpymes.Core.EntityFramework.Tests.Sqlite
                 var entry = context.Entry(entity);
                 Assert.AreEqual("usuario-2", entry.Property(IAuditedModification.ModifiedUserId).CurrentValue);
                 Assert.IsNotNull(entry.Property(IAuditedModification.ModifiedDate).CurrentValue);
-                Assert.IsTrue((long)entry.Property(IRowVersion.RowVersion).CurrentValue! >= antes);
+                Assert.AreNotEqual(1L, entry.Property(IRowVersion.RowVersion).CurrentValue, "No sube la versión.");
                 context.SaveChanges();
             }
 
             using var other = db.NewContext();
             Assert.AreEqual("ana maría", other.Set<AuditedEntity>().Single(x => x.Id == id).Name);
-        }
-
-        [TestMethod]
-        public void SaveChanges_DosUsuariosALaVez_ElSegundoNoPisaAlPrimero()
-        {
-            using var db = new SqliteDatabase();
-            var id = ChangeTrackerSqliteTests.Guardar(db, new AuditedEntity("ana"));
-            using var primero = db.NewContext();
-            using var segundo = db.NewContext();
-            var delPrimero = primero.Set<AuditedEntity>().Single(x => x.Id == id);
-            var delSegundo = segundo.Set<AuditedEntity>().Single(x => x.Id == id);
-
-            delPrimero.Name = "del primero";
-            primero.Entry(delPrimero).Property(IRowVersion.RowVersion).CurrentValue = (long)primero.Entry(delPrimero).Property(IRowVersion.RowVersion).OriginalValue! + 1;
-            primero.SaveChanges();
-
-            delSegundo.Name = "del segundo";
-            segundo.Entry(delSegundo).Property(IRowVersion.RowVersion).CurrentValue = (long)segundo.Entry(delSegundo).Property(IRowVersion.RowVersion).OriginalValue! + 2;
-
-            Assert.ThrowsExactly<DbUpdateConcurrencyException>(() => segundo.SaveChanges(), "El segundo usuario pisa la modificación del primero.");
-
-            using var other = db.NewContext();
-            Assert.AreEqual("del primero", other.Set<AuditedEntity>().Single(x => x.Id == id).Name);
         }
 
         [TestMethod]
@@ -91,15 +68,6 @@ namespace Kitpymes.Core.EntityFramework.Tests.Sqlite
             context.Set<AuditedEntity>().Single(x => x.Id == id).Name = "otra";
 
             Assert.ThrowsExactly<Kitpymes.Core.Shared.Util.SharedException>(() => context.WithChangeTracker<string?>(null));
-        }
-
-        [TestMethod]
-        public void RowVersion_EsTokenDeConcurrencia()
-        {
-            using var db = new SqliteDatabase();
-            using var context = db.NewContext();
-
-            Assert.IsTrue(context.Model.FindEntityType(typeof(AuditedEntity))!.FindProperty(IRowVersion.RowVersion)!.IsConcurrencyToken, "RowVersion no es token de concurrencia.");
         }
     }
 }

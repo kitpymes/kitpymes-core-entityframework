@@ -64,8 +64,8 @@ namespace Kitpymes.Core.EntityFramework
         /// <returns>EntityFrameworkOptions.</returns>
         public virtual EntityFrameworkOptions WithMigrate(bool enabled = true)
         {
-            EntityFrameworkSettings.Create = enabled;
-            EntityFrameworkSettings.Migrate = !enabled;
+            EntityFrameworkSettings.Create = !enabled;
+            EntityFrameworkSettings.Migrate = enabled;
 
             return this;
         }

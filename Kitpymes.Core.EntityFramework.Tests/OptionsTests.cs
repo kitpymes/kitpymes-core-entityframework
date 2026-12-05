@@ -18,12 +18,16 @@ namespace Kitpymes.Core.EntityFramework.Tests
         }
 
         [TestMethod]
-        public void WithMigrate_False_DesactivaMigrarYActivaCrear()
+        public void WithMigrate_False_SoloDesactivaMigrar()
         {
             var settings = new EntityFrameworkOptions().WithMigrate(false).EntityFrameworkSettings;
 
             Assert.IsFalse(settings.Migrate, "WithMigrate(false) activa Migrate.");
-            Assert.IsTrue(settings.Create, "WithMigrate(false) no activa Create.");
+            Assert.IsFalse(settings.Create, "WithMigrate(false) activa Create.");
+
+            settings = new EntityFrameworkOptions().WithCreate().WithMigrate(false).EntityFrameworkSettings;
+
+            Assert.IsTrue(settings.Create, "WithMigrate(false) desactiva un Create anterior.");
         }
 
         [TestMethod]
@@ -45,8 +49,12 @@ namespace Kitpymes.Core.EntityFramework.Tests
 
             settings = new EntityFrameworkOptions().WithCreate(false).EntityFrameworkSettings;
 
-            Assert.IsFalse(settings.Create);
-            Assert.IsTrue(settings.Migrate);
+            Assert.IsFalse(settings.Create, "WithCreate(false) activa Create.");
+            Assert.IsFalse(settings.Migrate, "WithCreate(false) activa Migrate.");
+
+            settings = new EntityFrameworkOptions().WithMigrate().WithCreate(false).EntityFrameworkSettings;
+
+            Assert.IsTrue(settings.Migrate, "WithCreate(false) desactiva un Migrate anterior.");
         }
     }
 }

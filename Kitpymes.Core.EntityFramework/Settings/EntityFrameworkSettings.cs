@@ -152,6 +152,12 @@ public class EntityFrameworkSettings
     [JsonIgnore]
     public bool AllowCreateOrMigrateOutsideDevelopment { get; internal set; }
 
+    /// <summary>
+    /// Obtiene o establece un valor de la configuración del contexto.
+    /// </summary>
+    [JsonIgnore]
+    public Action<DbContextOptionsBuilder>? DbContextOptions { get; set; }
+
     // Si Delete, Create o Migrate, o LogErrors, los puso un With de SqlServerOptions, que hasta la 2.2.0 no hacía nada:
     // sólo esos se protegen fuera de Development. Lo que llega por appsettings o se asigna a mano sigue como en la 2.2.0.
     internal bool DeleteFromSqlServerOptions { get; set; }
@@ -159,10 +165,4 @@ public class EntityFrameworkSettings
     internal bool CreateOrMigrateFromSqlServerOptions { get; set; }
 
     internal bool LogErrorsFromSqlServerOptions { get; set; }
-
-    /// <summary>
-    /// Obtiene o establece un valor de la configuración del contexto.
-    /// </summary>
-    [JsonIgnore]
-    public Action<DbContextOptionsBuilder>? DbContextOptions { get; set; }
 }

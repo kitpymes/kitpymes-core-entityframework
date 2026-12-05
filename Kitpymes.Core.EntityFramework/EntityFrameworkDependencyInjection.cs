@@ -8,11 +8,13 @@
 namespace Kitpymes.Core.EntityFramework;
 
 using System;
+using System.Linq;
 using Kitpymes.Core.Shared.Extensions;
 using Kitpymes.Core.Shared.Util;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using static System.Formats.Asn1.AsnWriter;
 
 /*
@@ -233,6 +235,24 @@ public static class EntityFrameworkDependencyInjection
     {
         var settings = entityFrameworkSettings.ToThrowIfNullOrEmpty();
 
+        // Borrar, crear o migrar al arrancar sólo en Development, salvo que se permita desde código: antes de tocar
+        // nada, para que un WithDelete() olvidado no llegue a producción.
+        if (settings.Delete == true || settings.Create == true || settings.Migrate == true)
+        {
+            var environment = services.ToEnvironmentName();
+
+            if (!string.Equals(environment, Environments.Development, StringComparison.OrdinalIgnoreCase))
+            {
+                Verify.ToThrowIf(
+                    $"Delete borra la base al arrancar y el entorno es '{environment}', no Development: no se ejecuta. Si de verdad hay que borrarla fuera de Development, WithAllowDeleteOutsideDevelopment().",
+                    () => settings.Delete == true && !settings.AllowDeleteOutsideDevelopment);
+
+                Verify.ToThrowIf(
+                    $"Create o Migrate cambian la base al arrancar y el entorno es '{environment}', no Development: no se ejecutan. Para permitirlo fuera de Development, WithAllowCreateOrMigrateOutsideDevelopment().",
+                    () => (settings.Create == true || settings.Migrate == true) && !settings.AllowCreateOrMigrateOutsideDevelopment);
+            }
+        }
+
         var context = services
             .AddDbContextFactory<TDbContext>(settings.DbContextOptions, ServiceLifetime.Scoped)
                 .ToService<TDbContext>()
@@ -256,4 +276,23 @@ public static class EntityFrameworkDependencyInjection
     }
 
     #endregion DbContext
+
+    #region Private
+
+    // El entorno de la aplicación: el IHostEnvironment registrado y, si no hay, las variables de entorno de ASP.NET
+    // Core y de .NET. Sin ninguno, Production, como el host de .NET.
+    private static string ToEnvironmentName(this IServiceCollection services)
+    {
+        var registered = services
+            .LastOrDefault(x => x.ServiceType == typeof(IHostEnvironment) && !x.IsKeyedService)?
+            .ImplementationInstance as IHostEnvironment;
+
+        var environment = registered?.EnvironmentName
+            ?? System.Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT")
+            ?? System.Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT");
+
+        return string.IsNullOrWhiteSpace(environment) ? Environments.Production : environment;
+    }
+
+    #endregion Private
 }

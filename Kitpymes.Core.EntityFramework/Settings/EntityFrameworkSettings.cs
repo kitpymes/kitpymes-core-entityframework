@@ -136,6 +136,22 @@ public class EntityFrameworkSettings
     }
 
     /// <summary>
+    /// Obtiene o establece un valor que indica si <see cref="Delete"/> puede borrar la base al arrancar fuera del
+    /// entorno Development. Por defecto, no: fuera de Development, borrar lanza. Sólo se activa desde código (las
+    /// opciones), nunca desde la configuración.
+    /// </summary>
+    [JsonIgnore]
+    public bool AllowDeleteOutsideDevelopment { get; internal set; }
+
+    /// <summary>
+    /// Obtiene o establece un valor que indica si <see cref="Create"/> y <see cref="Migrate"/> pueden cambiar la base al
+    /// arrancar fuera del entorno Development. Por defecto, no: fuera de Development, crear o migrar lanza. Sólo se
+    /// activa desde código (las opciones), nunca desde la configuración.
+    /// </summary>
+    [JsonIgnore]
+    public bool AllowCreateOrMigrateOutsideDevelopment { get; internal set; }
+
+    /// <summary>
     /// Obtiene o establece un valor de la configuración del contexto.
     /// </summary>
     [JsonIgnore]

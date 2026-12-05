@@ -329,7 +329,7 @@ namespace Kitpymes.Core.EntityFramework.Tests.Sqlite
 
             using var filtered = db.NewFilteredContext();
 
-            CollectionAssert.AreEqual(new[] { "viva" }, filtered.Set<AuditedEntity>().OrderBy(x => x.Id).Select(x => x.Name).ToArray(), "Un filtro global pisa al otro.");
+            CollectionAssert.AreEqual(new[] { "viva" }, filtered.Set<AuditedEntity>().OrderBy(x => x.Id).Select(x => x.Name).ToArray(), "Un filtro global pisa al otro");
         }
 
         [TestMethod]

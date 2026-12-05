@@ -110,32 +110,6 @@ namespace Kitpymes.Core.EntityFramework
         }
 
         /// <summary>
-        /// Permite que <c>WithDelete</c> borre la base al arrancar fuera del entorno Development. Sin esto, fuera de
-        /// Development borrar lanza. Peligroso: borra los datos en cada arranque.
-        /// </summary>
-        /// <param name="enabled">Si se permite o no.</param>
-        /// <returns>EntityFrameworkOptions.</returns>
-        public virtual EntityFrameworkOptions WithAllowDeleteOutsideDevelopment(bool enabled = true)
-        {
-            EntityFrameworkSettings.AllowDeleteOutsideDevelopment = enabled;
-
-            return this;
-        }
-
-        /// <summary>
-        /// Permite que <c>WithCreate</c> y <c>WithMigrate</c> cambien la base al arrancar fuera del entorno Development.
-        /// Sin esto, fuera de Development crear o migrar lanza.
-        /// </summary>
-        /// <param name="enabled">Si se permite o no.</param>
-        /// <returns>EntityFrameworkOptions.</returns>
-        public virtual EntityFrameworkOptions WithAllowCreateOrMigrateOutsideDevelopment(bool enabled = true)
-        {
-            EntityFrameworkSettings.AllowCreateOrMigrateOutsideDevelopment = enabled;
-
-            return this;
-        }
-
-        /// <summary>
         /// Indica si se habilita el log de errores.
         /// </summary>
         /// <param name="enabled">Si se habilita o no.</param>

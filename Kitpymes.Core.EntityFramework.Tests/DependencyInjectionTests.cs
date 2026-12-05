@@ -1,7 +1,10 @@
 using System;
 using System.Linq;
 using Kitpymes.Core.EntityFramework.Tests.Sqlite;
+using Kitpymes.Core.Shared.Extensions;
 using Kitpymes.Core.Shared.Util;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Configuration;
@@ -21,6 +24,9 @@ namespace Kitpymes.Core.EntityFramework.Tests
     public class DependencyInjectionTests
     {
         private const string SqlServerConnection = "Server=localhost;Database=kpy;Trusted_Connection=True;TrustServerCertificate=True";
+
+        // Un puerto cerrado: llegar a la base falla enseguida con SqlException.
+        private const string ClosedSqlServer = "Server=tcp:127.0.0.1,1;Database=kpy;Connect Timeout=2;TrustServerCertificate=True";
 
         [TestMethod]
         public void LoadInMemoryDatabase_ConNombre_UsaEsaBase()
@@ -161,148 +167,157 @@ namespace Kitpymes.Core.EntityFramework.Tests
             Assert.IsTrue(services.Any(x => x.ServiceType == typeof(IEntityFrameworkDbContext) && x.ImplementationType == typeof(SqliteContext)));
         }
 
+        // Protección de la 2.3.0: sólo en LoadSqlServer con SqlServerOptions, cuyas opciones antes no hacían nada. Con
+        // una conexión a un puerto cerrado, pasar la protección se ve como un fallo de conexión (SqlException).
         [TestMethod]
         [DataRow("Production")]
         [DataRow("Staging")]
-        public void LoadContext_ConDelete_FueraDeDevelopment_LanzaYNoBorra(string environment)
+        [DataRow("Dev")]
+        public void LoadSqlServer_ConDelete_FueraDeDevelopment_LanzaSinConectar(string environment)
         {
-            using var db = new SqliteFileDatabase();
-            using (var seed = db.NewContext())
-            {
-                seed.Add(new StaticEntity { Name = "vieja" });
-                seed.SaveChanges();
-            }
+            var exception = Assert.ThrowsExactly<SharedException>(() => Services(environment).LoadSqlServer<SqliteContext>(options => options.WithConnectionString(ClosedSqlServer).WithDelete()));
 
-            var exception = Assert.ThrowsExactly<SharedException>(() => Services(environment).LoadContext<SqliteContext>(options => options.WithOptions(o => o.UseSqlite(db.ConnectionString)).WithDelete().WithCreate()));
-
-            StringAssert.Contains(exception.Message, environment);
-            using var other = db.NewContext();
-            Assert.AreEqual(1, other.Set<StaticEntity>().Count(), "Borra la base fuera de Development.");
+            StringAssert.Contains(exception.Message, $"'{environment}'");
+            StringAssert.Contains(exception.Message, "WithAllowDeleteOutsideDevelopment");
         }
 
         [TestMethod]
-        public void LoadContext_ConDelete_SinEntorno_EsProduccionYLanza()
+        public void LoadSqlServer_ConCreateOMigrate_FueraDeDevelopment_LanzaSinConectar()
         {
-            using var db = new SqliteFileDatabase();
+            var create = Assert.ThrowsExactly<SharedException>(() => Services(Environments.Production).LoadSqlServer<SqliteContext>(options => options.WithConnectionString(ClosedSqlServer).WithCreate()));
+            var migrate = Assert.ThrowsExactly<SharedException>(() => Services(Environments.Production).LoadSqlServer<SqliteContext, SqliteUnitOfWork>(options => options.WithConnectionString(ClosedSqlServer).WithMigrate()));
 
-            WithoutEnvironmentVariables(() =>
-                Assert.ThrowsExactly<SharedException>(() => new ServiceCollection().LoadContext<SqliteContext>(options => options.WithOptions(o => o.UseSqlite(db.ConnectionString)).WithDelete())));
+            StringAssert.Contains(create.Message, "WithAllowCreateOrMigrateOutsideDevelopment");
+            StringAssert.Contains(migrate.Message, "WithAllowCreateOrMigrateOutsideDevelopment");
         }
 
         [TestMethod]
-        public void LoadContext_ConCreate_FueraDeDevelopment_LanzaYNoCrea()
+        public void LoadSqlServer_ConUnidadDeTrabajo_ConDelete_FueraDeDevelopment_Lanza()
         {
-            using var db = new SqliteFileDatabase(create: false);
-
-            Assert.ThrowsExactly<SharedException>(() => Services(Environments.Production).LoadContext<SqliteContext>(options => options.WithOptions(o => o.UseSqlite(db.ConnectionString)).WithCreate()));
-
-            Assert.AreEqual(0, db.Tables(nameof(StaticEntity)), "Crea la base fuera de Development.");
+            Assert.ThrowsExactly<SharedException>(() => Services(Environments.Production).LoadSqlServer<SqliteContext, SqliteUnitOfWork>(options => options.WithConnectionString(ClosedSqlServer).WithDelete()));
         }
 
         [TestMethod]
-        public void LoadContext_ConMigrate_FueraDeDevelopment_LanzaYNoMigra()
+        public void LoadSqlServer_ConDelete_PermitidoSoloBorrar_CrearSigueLanzando()
         {
-            using var db = new SqliteFileDatabase(create: false);
-
-            Assert.ThrowsExactly<SharedException>(() => Services(Environments.Production).LoadContext<SqliteContext>(options => options.WithOptions(o => o.UseSqlite(db.ConnectionString)).WithMigrate()));
-
-            Assert.AreEqual(0, db.Tables("__EFMigrationsHistory"), "Migra fuera de Development.");
-        }
-
-        [TestMethod]
-        public void LoadSqlServer_ConDelete_FueraDeDevelopment_LanzaSinConectar()
-        {
-            var exception = Assert.ThrowsExactly<SharedException>(() => Services(Environments.Production).LoadSqlServer<SqliteContext>(options => options.WithConnectionString(SqlServerConnection).WithDelete()));
-
-            StringAssert.Contains(exception.Message, "Production");
-        }
-
-        [TestMethod]
-        public void LoadContext_SinCrearNiMigrar_FueraDeDevelopment_NoLanza()
-        {
-            using var db = new SqliteFileDatabase();
-
-            using var context = Services(Environments.Production).LoadContext<SqliteContext>(options => options.WithOptions(o => o.UseSqlite(db.ConnectionString)));
-
-            Assert.AreEqual(0, context.Set<StaticEntity>().Count());
-        }
-
-        [TestMethod]
-        public void LoadContext_ConDelete_FueraDeDevelopment_PermitidoDesdeCodigo_Borra()
-        {
-            using var db = new SqliteFileDatabase();
-            using (var seed = db.NewContext())
-            {
-                seed.Add(new StaticEntity { Name = "vieja" });
-                seed.SaveChanges();
-            }
-
-            using var context = Services(Environments.Production).LoadContext<SqliteContext>(options => options
-                .WithOptions(o => o.UseSqlite(db.ConnectionString))
-                .WithDelete()
-                .WithCreate()
-                .WithAllowDeleteOutsideDevelopment()
-                .WithAllowCreateOrMigrateOutsideDevelopment());
-
-            Assert.AreEqual(0, context.Set<StaticEntity>().Count());
-        }
-
-        [TestMethod]
-        public void LoadContext_ConDelete_PermitidoSoloBorrar_CrearSigueLanzando()
-        {
-            using var db = new SqliteFileDatabase();
-
-            var exception = Assert.ThrowsExactly<SharedException>(() => Services(Environments.Production).LoadContext<SqliteContext>(options => options
-                .WithOptions(o => o.UseSqlite(db.ConnectionString))
+            var exception = Assert.ThrowsExactly<SharedException>(() => Services(Environments.Production).LoadSqlServer<SqliteContext>(options => options
+                .WithConnectionString(ClosedSqlServer)
                 .WithDelete()
                 .WithCreate()
                 .WithAllowDeleteOutsideDevelopment()));
 
             StringAssert.Contains(exception.Message, "WithAllowCreateOrMigrateOutsideDevelopment");
-            Assert.AreEqual(1, db.Tables(nameof(StaticEntity)), "Borra antes de comprobar que puede crear.");
         }
 
         [TestMethod]
-        public void LoadContext_ConMigrate_FueraDeDevelopment_PermitidoDesdeCodigo_Migra()
+        public void LoadSqlServer_FueraDeDevelopment_ConPermiso_LlegaALaBase()
         {
-            using var db = new SqliteFileDatabase(create: false);
-
-            using var context = Services(Environments.Production).LoadContext<SqliteContext>(options => options
-                .WithOptions(o => o.UseSqlite(db.ConnectionString))
-                .WithMigrate()
-                .WithAllowCreateOrMigrateOutsideDevelopment());
-
-            Assert.AreEqual(1, db.Tables("__EFMigrationsHistory"));
+            Assert.ThrowsExactly<SqlException>(() => Services(Environments.Production).LoadSqlServer<SqliteContext>(options => options
+                .WithConnectionString(ClosedSqlServer)
+                .WithDelete()
+                .WithCreate()
+                .WithAllowDeleteOutsideDevelopment()
+                .WithAllowCreateOrMigrateOutsideDevelopment()));
         }
 
         [TestMethod]
-        public void LoadContext_SinIHostEnvironment_UsaLaVariableDeEntorno()
+        public void LoadSqlServer_EnDevelopment_LlegaALaBase()
         {
-            using var db = new SqliteFileDatabase(create: false);
+            Assert.ThrowsExactly<SqlException>(() => Services("development").LoadSqlServer<SqliteContext>(options => options.WithConnectionString(ClosedSqlServer).WithDelete().WithCreate()));
+        }
 
+        [TestMethod]
+        public void LoadSqlServer_SinCrearMigrarNiBorrar_FueraDeDevelopment_NoLanza()
+        {
+            using var context = Services(Environments.Production).LoadSqlServer<SqliteContext>(options => options.WithConnectionString(ClosedSqlServer).WithLogErrors(true));
+
+            Assert.AreEqual("Microsoft.EntityFrameworkCore.SqlServer", context.Database.ProviderName);
+        }
+
+        [TestMethod]
+        public void LoadSqlServer_SinIHostEnvironment_SinVariables_EsProduccion()
+        {
+            WithoutEnvironmentVariables(() =>
+            {
+                var exception = Assert.ThrowsExactly<SharedException>(() => new ServiceCollection().LoadSqlServer<SqliteContext>(options => options.WithConnectionString(ClosedSqlServer).WithDelete()));
+                StringAssert.Contains(exception.Message, "'Production'");
+            });
+        }
+
+        [TestMethod]
+        public void LoadSqlServer_SinIHostEnvironment_UsaLasVariablesDeEntorno()
+        {
             WithoutEnvironmentVariables(() =>
             {
                 System.Environment.SetEnvironmentVariable("ASPNETCORE_ENVIRONMENT", "Development");
-                using var context = new ServiceCollection().LoadContext<SqliteContext>(options => options.WithOptions(o => o.UseSqlite(db.ConnectionString)).WithCreate());
+                Assert.ThrowsExactly<SqlException>(() => new ServiceCollection().LoadSqlServer<SqliteContext>(options => options.WithConnectionString(ClosedSqlServer).WithDelete()));
             });
-
-            Assert.AreEqual(1, db.Tables(nameof(StaticEntity)));
 
             WithoutEnvironmentVariables(() =>
             {
                 System.Environment.SetEnvironmentVariable("DOTNET_ENVIRONMENT", "Production");
-                Assert.ThrowsExactly<SharedException>(() => new ServiceCollection().LoadContext<SqliteContext>(options => options.WithOptions(o => o.UseSqlite(db.ConnectionString)).WithDelete()));
+                Assert.ThrowsExactly<SharedException>(() => new ServiceCollection().LoadSqlServer<SqliteContext>(options => options.WithConnectionString(ClosedSqlServer).WithDelete()));
             });
         }
 
         [TestMethod]
-        public void LoadContext_DevelopmentSinDistinguirMayusculas()
+        public void LoadSqlServer_IHostEnvironmentPorFactoria_GanaALaVariable()
         {
-            using var db = new SqliteFileDatabase(create: false);
+            WithoutEnvironmentVariables(() =>
+            {
+                System.Environment.SetEnvironmentVariable("ASPNETCORE_ENVIRONMENT", "Development");
+                var services = new ServiceCollection();
+                services.AddSingleton<IHostEnvironment>(_ => new TestHostEnvironment(Environments.Production));
 
-            using var context = Services("development").LoadContext<SqliteContext>(options => options.WithOptions(o => o.UseSqlite(db.ConnectionString)).WithCreate());
+                Assert.ThrowsExactly<SharedException>(() => services.LoadSqlServer<SqliteContext>(options => options.WithConnectionString(ClosedSqlServer).WithDelete()));
+            });
+        }
 
-            Assert.AreEqual(1, db.Tables(nameof(StaticEntity)));
+        // El host real de ASP.NET (WebApplication) y el de .NET registran su IHostEnvironment: el entorno sale de ahí,
+        // aunque las variables del proceso digan otra cosa.
+        [TestMethod]
+        public void LoadSqlServer_ConWebApplication_LeeSuEntorno()
+        {
+            WithoutEnvironmentVariables(() =>
+            {
+                System.Environment.SetEnvironmentVariable("ASPNETCORE_ENVIRONMENT", "Development");
+                var production = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Production });
+                var exception = Assert.ThrowsExactly<SharedException>(() => production.Services.LoadSqlServer<SqliteContext>(options => options.WithConnectionString(ClosedSqlServer).WithDelete()));
+                StringAssert.Contains(exception.Message, "'Production'");
+
+                System.Environment.SetEnvironmentVariable("ASPNETCORE_ENVIRONMENT", "Production");
+                var development = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Development });
+                Assert.ThrowsExactly<SqlException>(() => development.Services.LoadSqlServer<SqliteContext>(options => options.WithConnectionString(ClosedSqlServer).WithDelete()));
+            });
+        }
+
+        [TestMethod]
+        public void LoadSqlServer_ConHostDeNet_LeeSuEntorno()
+        {
+            WithoutEnvironmentVariables(() =>
+            {
+                System.Environment.SetEnvironmentVariable("DOTNET_ENVIRONMENT", "Development");
+                var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { EnvironmentName = Environments.Staging });
+
+                var exception = Assert.ThrowsExactly<SharedException>(() => builder.Services.LoadSqlServer<SqliteContext>(options => options.WithConnectionString(ClosedSqlServer).WithMigrate()));
+                StringAssert.Contains(exception.Message, "'Staging'");
+            });
+        }
+
+        // Hasta la 3.0.0, el resto de caminos sigue como en la 2.2.0: LoadContext borra, crea o migra en cualquier entorno.
+        [TestMethod]
+        public void LoadContext_FueraDeDevelopment_SigueComoEnLa22()
+        {
+            using var db = new SqliteFileDatabase();
+            using (var seed = db.NewContext())
+            {
+                seed.Add(new StaticEntity { Name = "vieja" });
+                seed.SaveChanges();
+            }
+
+            using var context = Services(Environments.Production).LoadContext<SqliteContext>(options => options.WithOptions(o => o.UseSqlite(db.ConnectionString)).WithDelete().WithCreate());
+
+            Assert.AreEqual(0, context.Set<StaticEntity>().Count());
         }
 
         [TestMethod]
@@ -320,13 +335,17 @@ namespace Kitpymes.Core.EntityFramework.Tests
             var configuration = new ConfigurationBuilder()
                 .AddInMemoryCollection(new System.Collections.Generic.Dictionary<string, string?>
                 {
-                    ["SqlServerSettings:Delete"] = "true",
-                    ["SqlServerSettings:AllowDeleteOutsideDevelopment"] = "true",
-                    ["SqlServerSettings:AllowCreateOrMigrateOutsideDevelopment"] = "true",
+                    ["DatabaseSettings:DbProvider"] = "SqlServer",
+                    ["DatabaseSettings:SqlServerSettings:Delete"] = "true",
+                    ["DatabaseSettings:SqlServerSettings:AllowDeleteOutsideDevelopment"] = "true",
+                    ["DatabaseSettings:SqlServerSettings:AllowCreateOrMigrateOutsideDevelopment"] = "true",
                 })
                 .Build();
-            var settings = new SqlServerSettings();
-            configuration.GetSection("SqlServerSettings").Bind(settings);
+            var services = new ServiceCollection();
+            services.AddSingleton<IConfiguration>(configuration);
+
+            // El mismo camino que LoadDatabase: ToSettings de Kitpymes.Core.Shared.
+            var settings = services.ToSettings<DatabaseSettings>().SqlServerSettings!;
 
             Assert.IsTrue(settings.Delete);
             Assert.IsFalse(settings.AllowDeleteOutsideDevelopment, "La configuración permite borrar fuera de Development.");

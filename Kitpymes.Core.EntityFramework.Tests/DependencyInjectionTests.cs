@@ -5,6 +5,8 @@ using Kitpymes.Core.Shared.Util;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Kitpymes.Core.EntityFramework.Tests
@@ -14,6 +16,7 @@ namespace Kitpymes.Core.EntityFramework.Tests
     /// errores.
     /// </summary>
     [TestClass]
+    [DoNotParallelize]
     public class DependencyInjectionTests
     {
         private const string SqlServerConnection = "Server=localhost;Database=kpy;Trusted_Connection=True;TrustServerCertificate=True";
@@ -59,7 +62,7 @@ namespace Kitpymes.Core.EntityFramework.Tests
         {
             using var db = new SqliteFileDatabase(create: false);
 
-            using var context = new ServiceCollection().LoadContext<SqliteContext>(options => options.WithOptions(o => o.UseSqlite(db.ConnectionString)).WithCreate());
+            using var context = Services(Environments.Development).LoadContext<SqliteContext>(options => options.WithOptions(o => o.UseSqlite(db.ConnectionString)).WithCreate());
 
             Assert.AreEqual(1, db.Tables(nameof(StaticEntity)), "WithCreate no crea la base.");
             Assert.AreEqual(0, db.Tables("__EFMigrationsHistory"), "WithCreate migra.");
@@ -70,7 +73,7 @@ namespace Kitpymes.Core.EntityFramework.Tests
         {
             using var db = new SqliteFileDatabase(create: false);
 
-            using var context = new ServiceCollection().LoadContext<SqliteContext>(options => options.WithOptions(o => o.UseSqlite(db.ConnectionString)).WithMigrate());
+            using var context = Services(Environments.Development).LoadContext<SqliteContext>(options => options.WithOptions(o => o.UseSqlite(db.ConnectionString)).WithMigrate());
 
             Assert.AreEqual(1, db.Tables("__EFMigrationsHistory"), "WithMigrate no migra.");
         }
@@ -85,7 +88,7 @@ namespace Kitpymes.Core.EntityFramework.Tests
                 seed.SaveChanges();
             }
 
-            using var context = new ServiceCollection().LoadContext<SqliteContext>(options => options.WithOptions(o => o.UseSqlite(db.ConnectionString)).WithDelete().WithCreate());
+            using var context = Services(Environments.Development).LoadContext<SqliteContext>(options => options.WithOptions(o => o.UseSqlite(db.ConnectionString)).WithDelete().WithCreate());
 
             Assert.AreEqual(0, context.Set<StaticEntity>().Count(), "WithDelete no borra la base.");
         }
@@ -100,7 +103,7 @@ namespace Kitpymes.Core.EntityFramework.Tests
                 seed.SaveChanges();
             }
 
-            using var context = new ServiceCollection().LoadContext<SqliteContext>(options => options.WithOptions(o => o.UseSqlite(db.ConnectionString)).WithCreate());
+            using var context = Services(Environments.Development).LoadContext<SqliteContext>(options => options.WithOptions(o => o.UseSqlite(db.ConnectionString)).WithCreate());
 
             Assert.AreEqual(1, context.Set<StaticEntity>().Count());
         }
@@ -158,6 +161,72 @@ namespace Kitpymes.Core.EntityFramework.Tests
         }
 
         [TestMethod]
+        [DataRow("Production")]
+        [DataRow("Staging")]
+        public void LoadContext_ConDelete_FueraDeDevelopment_LanzaYNoBorra(string environment)
+        {
+            using var db = new SqliteFileDatabase();
+            using (var seed = db.NewContext())
+            {
+                seed.Add(new StaticEntity { Name = "vieja" });
+                seed.SaveChanges();
+            }
+
+            var exception = Assert.ThrowsExactly<SharedException>(() => Services(environment).LoadContext<SqliteContext>(options => options.WithOptions(o => o.UseSqlite(db.ConnectionString)).WithDelete().WithCreate()));
+
+            StringAssert.Contains(exception.Message, environment);
+            using var other = db.NewContext();
+            Assert.AreEqual(1, other.Set<StaticEntity>().Count(), "Borra la base fuera de Development.");
+        }
+
+        [TestMethod]
+        public void LoadContext_ConDelete_SinEntorno_EsProduccionYLanza()
+        {
+            using var db = new SqliteFileDatabase();
+
+            WithoutEnvironmentVariables(() =>
+                Assert.ThrowsExactly<SharedException>(() => new ServiceCollection().LoadContext<SqliteContext>(options => options.WithOptions(o => o.UseSqlite(db.ConnectionString)).WithDelete())));
+        }
+
+        [TestMethod]
+        public void LoadContext_ConCreate_FueraDeDevelopment_LanzaYNoCrea()
+        {
+            using var db = new SqliteFileDatabase(create: false);
+
+            Assert.ThrowsExactly<SharedException>(() => Services(Environments.Production).LoadContext<SqliteContext>(options => options.WithOptions(o => o.UseSqlite(db.ConnectionString)).WithCreate()));
+
+            Assert.AreEqual(0, db.Tables(nameof(StaticEntity)), "Crea la base fuera de Development.");
+        }
+
+        [TestMethod]
+        public void LoadContext_ConMigrate_FueraDeDevelopment_LanzaYNoMigra()
+        {
+            using var db = new SqliteFileDatabase(create: false);
+
+            Assert.ThrowsExactly<SharedException>(() => Services(Environments.Production).LoadContext<SqliteContext>(options => options.WithOptions(o => o.UseSqlite(db.ConnectionString)).WithMigrate()));
+
+            Assert.AreEqual(0, db.Tables("__EFMigrationsHistory"), "Migra fuera de Development.");
+        }
+
+        [TestMethod]
+        public void LoadSqlServer_ConDelete_FueraDeDevelopment_LanzaSinConectar()
+        {
+            var exception = Assert.ThrowsExactly<SharedException>(() => Services(Environments.Production).LoadSqlServer<SqliteContext>(options => options.WithConnectionString(SqlServerConnection).WithDelete()));
+
+            StringAssert.Contains(exception.Message, "Production");
+        }
+
+        [TestMethod]
+        public void LoadContext_SinCrearNiMigrar_FueraDeDevelopment_NoLanza()
+        {
+            using var db = new SqliteFileDatabase();
+
+            using var context = Services(Environments.Production).LoadContext<SqliteContext>(options => options.WithOptions(o => o.UseSqlite(db.ConnectionString)));
+
+            Assert.AreEqual(0, context.Set<StaticEntity>().Count());
+        }
+
+        [TestMethod]
         public void LoadSqlServer_SinAjustes_Lanza()
         {
             Assert.ThrowsExactly<SharedException>(() => new ServiceCollection().LoadSqlServer<SqliteContext>((SqlServerSettings?)null));
@@ -189,7 +258,44 @@ namespace Kitpymes.Core.EntityFramework.Tests
             Assert.IsFalse(CoreOptions(sin).IsSensitiveDataLoggingEnabled, "Registra los errores sin LogErrors.");
         }
 
+        private static ServiceCollection Services(string environment)
+        {
+            var services = new ServiceCollection();
+            services.AddSingleton<IHostEnvironment>(new TestHostEnvironment(environment));
+            return services;
+        }
+
+        // El entorno sale del proceso si no hay IHostEnvironment: sin variables, es producción.
+        private static void WithoutEnvironmentVariables(Action action)
+        {
+            var aspnet = System.Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT");
+            var dotnet = System.Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT");
+            System.Environment.SetEnvironmentVariable("ASPNETCORE_ENVIRONMENT", null);
+            System.Environment.SetEnvironmentVariable("DOTNET_ENVIRONMENT", null);
+
+            try
+            {
+                action();
+            }
+            finally
+            {
+                System.Environment.SetEnvironmentVariable("ASPNETCORE_ENVIRONMENT", aspnet);
+                System.Environment.SetEnvironmentVariable("DOTNET_ENVIRONMENT", dotnet);
+            }
+        }
+
         private static CoreOptionsExtension CoreOptions(DbContext context)
             => context.GetService<IDbContextOptions>().FindExtension<CoreOptionsExtension>()!;
+
+        private sealed class TestHostEnvironment(string environmentName) : IHostEnvironment
+        {
+            public string EnvironmentName { get; set; } = environmentName;
+
+            public string ApplicationName { get; set; } = "Tests";
+
+            public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
+
+            public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
+        }
     }
 }

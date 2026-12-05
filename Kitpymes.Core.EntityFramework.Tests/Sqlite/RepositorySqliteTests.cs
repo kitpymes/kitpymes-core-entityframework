@@ -30,6 +30,63 @@ namespace Kitpymes.Core.EntityFramework.Tests.Sqlite
         }
 
         [TestMethod]
+        public void Get_SinCoincidencias_DevuelveNull()
+        {
+            using var db = new SqliteDatabase();
+            using var context = db.NewContext();
+            var repository = new EntityFrameworkRepository<StaticEntity>(context);
+
+            Assert.IsNull(repository.Get(x => x.Name == "nadie"));
+            Assert.IsNull(repository.Get(x => x.Name == "nadie", []));
+        }
+
+        [TestMethod]
+        public async Task UpdatePartialAsync_CambiaSoloLoQueTrae()
+        {
+            using var db = new SqliteDatabase();
+            long id;
+            using (var seed = db.NewContext())
+            {
+                var entity = new StaticEntity { Name = "antes" };
+                seed.Add(entity);
+                seed.SaveChanges();
+                id = entity.Id;
+            }
+
+            using (var context = db.NewContext())
+            {
+                await new EntityFrameworkRepository<StaticEntity>(context).UpdatePartialAsync(id, new { Name = "después" });
+                context.SaveChanges();
+            }
+
+            using var other = db.NewContext();
+            Assert.AreEqual("después", other.Set<StaticEntity>().Single(x => x.Id == id).Name);
+        }
+
+        [TestMethod]
+        public async Task GetAllPagedAsync_OrdenaYPagina()
+        {
+            using var db = new SqliteDatabase();
+            using (var seed = db.NewContext())
+            {
+                seed.AddRange(new StaticEntity { Name = "c" }, new StaticEntity { Name = "a" }, new StaticEntity { Name = "b" });
+                seed.SaveChanges();
+            }
+
+            using var context = db.NewContext();
+            var repository = new EntityFrameworkRepository<StaticEntity>(context);
+
+            var page = await repository.GetAllPagedAsync(options =>
+            {
+                options.Properties = nameof(StaticEntity.Name);
+                options.Ascending = true;
+                options.Size = 2;
+            });
+
+            CollectionAssert.AreEqual(new[] { "a", "b" }, page.Select(x => x.Name).ToArray());
+        }
+
+        [TestMethod]
         public async Task AddRangeAsync_NoCambiaElSeguimientoDelContexto()
         {
             using var db = new SqliteDatabase();

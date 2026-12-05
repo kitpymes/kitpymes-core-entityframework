@@ -321,6 +321,58 @@ namespace Kitpymes.Core.EntityFramework.Tests
         }
 
         [TestMethod]
+        public void LoadSqlServer_OpcionesFueraDeLaLambda_FueraDeDevelopment_Lanza()
+        {
+            var options = new SqlServerOptions().WithConnectionString(ClosedSqlServer).WithDelete();
+
+            Assert.ThrowsExactly<SharedException>(() => Services(Environments.Production).LoadSqlServer<SqliteContext>(options.SqlServerSettings));
+            Assert.ThrowsExactly<SharedException>(() => Services(Environments.Production).LoadSqlServer<SqliteContext, SqliteUnitOfWork>(options.SqlServerSettings));
+
+            var migrate = new SqlServerOptions().WithConnectionString(ClosedSqlServer).WithMigrate();
+
+            Assert.ThrowsExactly<SharedException>(() => Services(Environments.Production).LoadSqlServer<SqliteContext>(migrate.SqlServerSettings));
+        }
+
+        // Lo que en la 2.2.0 ya funcionaba sigue igual en cualquier entorno: la propiedad asignada a mano, la
+        // configuración de appsettings y SqlServerSettings creado a mano.
+        [TestMethod]
+        public void LoadSqlServer_FueraDeDevelopment_LoQueYaFuncionabaSigueIgual()
+        {
+            Assert.ThrowsExactly<SqlException>(() => Services(Environments.Production).LoadSqlServer<SqliteContext>(options =>
+            {
+                options.WithConnectionString(ClosedSqlServer);
+                options.SqlServerSettings.Migrate = true;
+            }));
+
+            Assert.ThrowsExactly<SqlException>(() => Services(Environments.Production).LoadSqlServer<SqliteContext>(new SqlServerSettings { Connection = ClosedSqlServer, Delete = true }));
+
+            var services = Services(Environments.Production);
+            services.AddSingleton(new DatabaseSettings { DbProvider = "SqlServer", SqlServerSettings = new SqlServerSettings { Connection = ClosedSqlServer, Delete = true, Create = true } });
+            Assert.ThrowsExactly<SqlException>(() => services.LoadDatabase<SqliteContext>());
+        }
+
+        // WithLogErrors de SqlServerOptions antes no hacía nada: fuera de Development registra los errores sin los
+        // valores de los parámetros (datos personales).
+        [TestMethod]
+        public void LoadSqlServer_WithLogErrors_FueraDeDevelopment_SinDatosSensibles()
+        {
+            using var production = Services(Environments.Production).LoadSqlServer<SqliteContext>(options => options.WithConnectionString(ClosedSqlServer).WithLogErrors(true));
+            using var development = Services(Environments.Development).LoadSqlServer<SqliteContext>(options => options.WithConnectionString(ClosedSqlServer).WithLogErrors(true));
+
+            Assert.IsFalse(CoreOptions(production).IsSensitiveDataLoggingEnabled, "Vuelca los valores de los parámetros fuera de Development.");
+            Assert.IsTrue(CoreOptions(production).DetailedErrorsEnabled);
+            Assert.IsTrue(CoreOptions(development).IsSensitiveDataLoggingEnabled);
+        }
+
+        [TestMethod]
+        public void LoadSqlServer_LogErrorsDeLaConfiguracion_SigueComoEnLa22()
+        {
+            using var context = Services(Environments.Production).LoadSqlServer<SqliteContext>(new SqlServerSettings { Connection = ClosedSqlServer, LogErrors = true });
+
+            Assert.IsTrue(CoreOptions(context).IsSensitiveDataLoggingEnabled);
+        }
+
+        [TestMethod]
         public void LoadSqlServer_PermisosLleganASqlServerSettings()
         {
             var options = new SqlServerOptions().WithAllowDeleteOutsideDevelopment().WithAllowCreateOrMigrateOutsideDevelopment();
@@ -361,7 +413,7 @@ namespace Kitpymes.Core.EntityFramework.Tests
         [TestMethod]
         public void LoadSqlServer_LogErrors_DecideElRegistroDeErrores()
         {
-            using var con = new ServiceCollection().LoadSqlServer<SqliteContext>(options => options.WithConnectionString(SqlServerConnection).WithLogErrors(true));
+            using var con = Services(Environments.Development).LoadSqlServer<SqliteContext>(options => options.WithConnectionString(SqlServerConnection).WithLogErrors(true));
             using var sin = new ServiceCollection().LoadSqlServer<SqliteContext>(options => options.WithConnectionString(SqlServerConnection).WithLogErrors(false));
 
             Assert.IsTrue(CoreOptions(con).IsSensitiveDataLoggingEnabled, "LogErrors no registra los errores.");
@@ -373,6 +425,7 @@ namespace Kitpymes.Core.EntityFramework.Tests
         {
             var services = new ServiceCollection();
 
+            services.AddSingleton<IHostEnvironment>(new TestHostEnvironment(Environments.Development));
             using var context = services.LoadSqlServer<SqliteContext, SqliteUnitOfWork>(options => options.WithConnectionString(SqlServerConnection).WithLogErrors(true));
 
             Assert.IsTrue(services.Any(x => x.ServiceType == typeof(EntityFrameworkDbContext) && x.ImplementationType == typeof(SqliteContext)));

@@ -314,6 +314,25 @@ namespace Kitpymes.Core.EntityFramework.Tests.Sqlite
         }
 
         [TestMethod]
+        public void Filtros_ActivoYBorrado_QuitaLasInactivasYLasBorradas()
+        {
+            using var db = new SqliteDatabase();
+            Guardar(db, new AuditedEntity("viva"));
+            var inactiva = Guardar(db, new AuditedEntity("inactiva"));
+            var borrada = Guardar(db, new AuditedEntity("borrada"));
+            using (var context = db.NewContext())
+            {
+                context.Entry(context.Set<AuditedEntity>().Single(x => x.Id == inactiva)).Property(IActive.IsActive).CurrentValue = false;
+                context.Entry(context.Set<AuditedEntity>().Single(x => x.Id == borrada)).Property(IDelete.IsDelete).CurrentValue = true;
+                context.SaveChanges();
+            }
+
+            using var filtered = db.NewFilteredContext();
+
+            CollectionAssert.AreEqual(new[] { "viva" }, filtered.Set<AuditedEntity>().OrderBy(x => x.Id).Select(x => x.Name).ToArray(), "Un filtro global pisa al otro.");
+        }
+
+        [TestMethod]
         public void Filtros_SoloEnLasEntidadesConLaInterfaz()
         {
             using var db = new SqliteDatabase();

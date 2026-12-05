@@ -49,7 +49,7 @@ public static class LoggerExtensions
         return context;
     }
 
-    internal static DbContextOptionsBuilder WithLogError(this DbContextOptionsBuilder optionsBuilder, bool enabled = true)
+    internal static DbContextOptionsBuilder WithLogError(this DbContextOptionsBuilder optionsBuilder, bool enabled = true, bool sensitiveData = true)
     {
         if (enabled)
         {
@@ -67,7 +67,7 @@ public static class LoggerExtensions
                     action: Console.WriteLine, // categories: new[] { DbLoggerCategory.ChangeTracking.Name, DbLoggerCategory.Database.Command.Name },
                     minimumLevel: LogLevel.Error,
                     options: DbContextLoggerOptions.DefaultWithUtcTime)
-                .EnableSensitiveDataLogging()
+                .EnableSensitiveDataLogging(sensitiveData)
                 .EnableDetailedErrors();
         }
 

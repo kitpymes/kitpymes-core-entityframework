@@ -74,6 +74,8 @@ namespace Kitpymes.Core.EntityFramework
                 EntityFrameworkSettings.Migrate = false;
             }
 
+            MarkFromSqlServerOptions(createOrMigrate: enabled);
+
             return this;
         }
 
@@ -94,6 +96,8 @@ namespace Kitpymes.Core.EntityFramework
                 EntityFrameworkSettings.Create = false;
             }
 
+            MarkFromSqlServerOptions(createOrMigrate: enabled);
+
             return this;
         }
 
@@ -105,6 +109,8 @@ namespace Kitpymes.Core.EntityFramework
         public virtual EntityFrameworkOptions WithDelete(bool enabled = true)
         {
             EntityFrameworkSettings.Delete = enabled;
+
+            MarkFromSqlServerOptions(delete: enabled);
 
             return this;
         }
@@ -118,7 +124,20 @@ namespace Kitpymes.Core.EntityFramework
         {
             EntityFrameworkSettings.LogErrors = enabled;
 
+            MarkFromSqlServerOptions(logErrors: enabled);
+
             return this;
+        }
+
+        // Hasta la 2.2.0, estos With no llegaban a la configuración de SqlServerOptions: se marcan para protegerlos.
+        private void MarkFromSqlServerOptions(bool delete = false, bool createOrMigrate = false, bool logErrors = false)
+        {
+            if (EntityFrameworkSettings is SqlServerSettings)
+            {
+                EntityFrameworkSettings.DeleteFromSqlServerOptions |= delete;
+                EntityFrameworkSettings.CreateOrMigrateFromSqlServerOptions |= createOrMigrate;
+                EntityFrameworkSettings.LogErrorsFromSqlServerOptions |= logErrors;
+            }
         }
     }
 }

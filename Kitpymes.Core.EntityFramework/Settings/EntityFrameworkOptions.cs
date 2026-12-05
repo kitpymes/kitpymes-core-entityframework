@@ -67,7 +67,12 @@ namespace Kitpymes.Core.EntityFramework
         public virtual EntityFrameworkOptions WithCreate(bool enabled = true)
         {
             EntityFrameworkSettings.Create = enabled;
-            EntityFrameworkSettings.Migrate = !enabled;
+
+            // Crear y migrar se excluyen: activar uno apaga el otro; desactivarlo no enciende nada.
+            if (enabled)
+            {
+                EntityFrameworkSettings.Migrate = false;
+            }
 
             return this;
         }
@@ -81,8 +86,13 @@ namespace Kitpymes.Core.EntityFramework
         /// <returns>EntityFrameworkOptions.</returns>
         public virtual EntityFrameworkOptions WithMigrate(bool enabled = true)
         {
-            EntityFrameworkSettings.Create = !enabled;
             EntityFrameworkSettings.Migrate = enabled;
+
+            // Crear y migrar se excluyen: activar uno apaga el otro; desactivarlo no enciende nada.
+            if (enabled)
+            {
+                EntityFrameworkSettings.Create = false;
+            }
 
             return this;
         }

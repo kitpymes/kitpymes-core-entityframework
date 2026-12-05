@@ -1,6 +1,5 @@
 using System;
 using System.Data.Common;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
@@ -15,21 +14,21 @@ namespace Kitpymes.Core.EntityFramework.Tests.Sqlite
     /// </summary>
     /// <remarks>
     /// SQLite completa todo de forma síncrona; un interceptor retrasa sólo el paso que se prueba, y un contexto de
-    /// sincronización cuenta las veces que alguien vuelve a él.
+    /// sincronización cuenta las veces que alguien vuelve a él. Retrasar los comandos no sirve: con un comando
+    /// asíncrono, EF Core vuelve una vez al contexto por su cuenta (visto en SaveChangesAsync y ToListAsync), así que
+    /// el ConfigureAwait de las consultas y del guardado sin transacción queda sin medir.
     /// </remarks>
     [TestClass]
     public class SynchronizationContextSqliteTests
     {
         public enum Step
         {
-            Command,
             Begin,
             Commit,
             Close,
         }
 
         [TestMethod]
-        [DataRow(Step.Command)]
         [DataRow(Step.Begin)]
         [DataRow(Step.Commit)]
         public void Context_SaveChangesWithTransactionAsync_NoVuelveAlContexto(Step step)
@@ -42,16 +41,6 @@ namespace Kitpymes.Core.EntityFramework.Tests.Sqlite
         }
 
         [TestMethod]
-        public void Context_SaveChangesAsync_NoVuelveAlContexto()
-        {
-            using var db = new SqliteFileDatabase();
-            using var context = db.NewContext(new Delay(Step.Command));
-            context.Add(new StaticEntity { Name = "uno" });
-
-            Assert.AreEqual(0, Posts(() => context.SaveChangesAsync()));
-        }
-
-        [TestMethod]
         public void Context_SaveChangesWithTransactionAsync_Falla_NoVuelveAlContexto()
         {
             using var db = new SqliteFileDatabase();
@@ -61,7 +50,6 @@ namespace Kitpymes.Core.EntityFramework.Tests.Sqlite
         }
 
         [TestMethod]
-        [DataRow(Step.Command)]
         [DataRow(Step.Commit)]
         public void UnitOfWork_SaveAsync_NoVuelveAlContexto(Step step)
         {
@@ -93,41 +81,6 @@ namespace Kitpymes.Core.EntityFramework.Tests.Sqlite
             unitOfWork.OpenTransaction();
 
             Assert.AreEqual(0, Posts(() => IgnoreUpdateException(unitOfWork.SaveAsync(useChangeTracker: false))));
-        }
-
-        [TestMethod]
-        public void Repository_ConsultasAsincronas_NoVuelvenAlContexto()
-        {
-            using var db = new SqliteFileDatabase();
-            using (var seed = db.NewContext())
-            {
-                seed.AddRange(new StaticEntity { Name = "uno" }, new StaticEntity { Name = "dos" });
-                seed.SaveChanges();
-            }
-
-            Func<EntityFrameworkRepository<StaticEntity>, Task>[] queries =
-            [
-                r => r.GetByKeyAsync(1L),
-                r => r.GetAsync(x => x.Name == "uno"),
-                r => r.GetAsync(x => x.Name == "uno", []),
-                r => r.GetAsync<string>(x => x.Name, x => x.Name == "uno"),
-                r => r.GetAllAsync(),
-                r => r.GetAllAsync(x => x.Name != string.Empty),
-                r => r.GetAllAsync(x => x.Name != string.Empty, []),
-                r => r.GetAllAsync<string>(x => x.Name, x => x.Name != string.Empty),
-                r => r.GetAllPagedAsync(options => options.Properties = nameof(StaticEntity.Name), x => x.Name != string.Empty),
-                r => r.GetAllPagedAsync(select: x => new { x.Name }, options: options => options.Properties = nameof(StaticEntity.Name), where: x => x.Name != string.Empty),
-                r => r.DeleteAsync(1L),
-                r => r.DeleteAsync(x => x.Name == "dos"),
-            ];
-
-            for (var i = 0; i < queries.Length; i++)
-            {
-                using var context = db.NewContext(new Delay(Step.Command));
-                var repository = new EntityFrameworkRepository<StaticEntity>(context);
-
-                Assert.AreEqual(0, Posts(() => queries[i](repository)), $"La consulta {i} vuelve al contexto.");
-            }
         }
 
         // Ejecuta la acción con un contexto de sincronización propio y cuenta las veces que se vuelve a él.
@@ -192,26 +145,8 @@ namespace Kitpymes.Core.EntityFramework.Tests.Sqlite
         }
 
         // Hace asíncrono un único paso: el resto sigue completándose de forma síncrona, como en SQLite.
-        private sealed class Delay(Step step) : IDbCommandInterceptor, IDbTransactionInterceptor, IDbConnectionInterceptor
+        private sealed class Delay(Step step) : IDbTransactionInterceptor, IDbConnectionInterceptor
         {
-            public async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
-            {
-                await Wait(Step.Command).ConfigureAwait(false);
-                return result;
-            }
-
-            public async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
-            {
-                await Wait(Step.Command).ConfigureAwait(false);
-                return result;
-            }
-
-            public async ValueTask<InterceptionResult<object>> ScalarExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<object> result, CancellationToken cancellationToken = default)
-            {
-                await Wait(Step.Command).ConfigureAwait(false);
-                return result;
-            }
-
             public async ValueTask<InterceptionResult<DbTransaction>> TransactionStartingAsync(DbConnection connection, TransactionStartingEventData eventData, InterceptionResult<DbTransaction> result, CancellationToken cancellationToken = default)
             {
                 await Wait(Step.Begin).ConfigureAwait(false);

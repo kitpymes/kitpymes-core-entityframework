@@ -316,6 +316,10 @@ public abstract class EntityFrameworkUnitOfWork<TDbContext> : IEntityFrameworkUn
 
     public IDbContextTransaction Transaction { get; }
 
+    // Usuario que firma la auditoría cuando Save pasa por el ChangeTracker. Null por defecto:
+    // con entidades auditadas, sobrescribirlo.
+    protected virtual object? ChangeTrackerUserId => null;
+
     public virtual void OpenTransaction(IsolationLevel isolationLevel = IsolationLevel.ReadCommitted) {}
 
     public virtual async Task OpenTransactionAsync(IsolationLevel isolationLevel = IsolationLevel.ReadCommitted) {}

@@ -106,10 +106,10 @@ jobs:
           # El patrón llega en el secreto MARCAS_PATRON: sin él, con otro o con una expresión que no compila, falla
           # (en rojo, con aviso en el PR), nunca fusiona sin haber mirado.
           marcas="${MARCAS_PATRON:-}"
-          [ -n "$marcas" ] || { echo "::error::Falta el secreto MARCAS_PATRON."; exit 1; }
-          [ "$(printf '%s' "$marcas" | sha256sum | cut -d' ' -f1)" = "$MARCAS_SHA256" ] || { echo "::error::El secreto MARCAS_PATRON no es el esperado."; exit 1; }
+          [ -n "$marcas" ] || { echo "::error::Falta el secreto MARCAS_PATRON." | tee -a "${respuesta:-/dev/null}"; exit 1; }
+          [ "$(printf '%s' "$marcas" | sha256sum | cut -d' ' -f1)" = "$MARCAS_SHA256" ] || { echo "::error::El secreto MARCAS_PATRON no es el esperado." | tee -a "${respuesta:-/dev/null}"; exit 1; }
           rc=0; grep -E -- "$marcas" < /dev/null > /dev/null 2>&1 || rc=$?
-          [ "$rc" = 1 ] || { echo "::error::MARCAS_PATRON no es una expresión regular válida."; exit 1; }
+          [ "$rc" = 1 ] || { echo "::error::MARCAS_PATRON no es una expresión regular válida." | tee -a "${respuesta:-/dev/null}"; exit 1; }
           textos="$RUNNER_TEMP/textos-pr.txt"
           jq -r '.title, (.body // "")' <<< "$pr" > "$textos"
           commits="$RUNNER_TEMP/commits-pr.json"
@@ -254,10 +254,10 @@ jobs:
           # El patrón llega en el secreto MARCAS_PATRON: sin él, con otro o con una expresión que no compila, falla
           # (en rojo, con aviso en el PR), nunca fusiona sin haber mirado.
           marcas="${MARCAS_PATRON:-}"
-          [ -n "$marcas" ] || { echo "::error::Falta el secreto MARCAS_PATRON."; exit 1; }
-          [ "$(printf '%s' "$marcas" | sha256sum | cut -d' ' -f1)" = "$MARCAS_SHA256" ] || { echo "::error::El secreto MARCAS_PATRON no es el esperado."; exit 1; }
+          [ -n "$marcas" ] || { echo "::error::Falta el secreto MARCAS_PATRON." | tee -a "${respuesta:-/dev/null}"; exit 1; }
+          [ "$(printf '%s' "$marcas" | sha256sum | cut -d' ' -f1)" = "$MARCAS_SHA256" ] || { echo "::error::El secreto MARCAS_PATRON no es el esperado." | tee -a "${respuesta:-/dev/null}"; exit 1; }
           rc=0; grep -E -- "$marcas" < /dev/null > /dev/null 2>&1 || rc=$?
-          [ "$rc" = 1 ] || { echo "::error::MARCAS_PATRON no es una expresión regular válida."; exit 1; }
+          [ "$rc" = 1 ] || { echo "::error::MARCAS_PATRON no es una expresión regular válida." | tee -a "${respuesta:-/dev/null}"; exit 1; }
           if ! gh api "repos/$REPO/pulls/$NUMERO" --jq '.title, (.body // "")' > "$RUNNER_TEMP/textos-ahora.txt" 2>"$respuesta"; then
             cat "$respuesta"; exit 1
           fi
@@ -288,6 +288,7 @@ jobs:
           respuesta="$RUNNER_TEMP/respuesta-fusion.txt"
           detalle=$(head -c 1500 "$respuesta" 2>/dev/null || echo "Sin respuesta: ver la ejecución.")
           case "$detalle" in
+            *"MARCAS_PATRON"*) causa="Falta o no vale el secreto MARCAS_PATRON del repo (el patrón de marcas)." ;;
             *"HTTP 401"*|*"Falta el secreto"*|*"Bad credentials"*) causa="El token falta, ha caducado o no vale: hay que crear uno nuevo y guardarlo en el secreto AUTOMERGE_TOKEN del entorno automerge." ;;
             *"HTTP 403"*|*"HTTP 404"*) causa="El token no tiene permisos sobre este repo (o una regla de la rama lo impide)." ;;
             *) causa="GitHub ha rechazado la fusión (conflicto al hacer rebase, una regla de la rama u otro motivo): ver la respuesta." ;;

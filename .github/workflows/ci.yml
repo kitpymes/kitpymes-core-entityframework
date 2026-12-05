@@ -42,12 +42,15 @@ jobs:
           set -euo pipefail
           # En master, los commits que trae este push (una fusión a mano no pasa por la puerta); en una rama, los
           # suyos frente a master.
-          if [ "$GITHUB_REF" = refs/heads/master ]; then
-            rango="$ANTES..$GITHUB_SHA"
+          # Lanzada a mano o primera subida a master: no hay push con el que comparar, se mira el último commit.
+          if [ "$GITHUB_REF" != refs/heads/master ]; then
+            rango=("$(git merge-base origin/master HEAD)..HEAD")
+          elif [ -z "$ANTES" ] || [ "$ANTES" = 0000000000000000000000000000000000000000 ]; then
+            rango=(-1 HEAD)
           else
-            rango="$(git merge-base origin/master HEAD)..HEAD"
+            rango=("$ANTES..$GITHUB_SHA")
           fi
-          git log --format='%B%n%an %ae%n%cn %ce' "$rango" | bash .github/scripts/check-marcas.sh "los commits"
+          git log --format='%B%n%an %ae%n%cn %ce' "${rango[@]}" | bash .github/scripts/check-marcas.sh "los commits"
 
       - name: Sin marcas en los ficheros del repo
         env:

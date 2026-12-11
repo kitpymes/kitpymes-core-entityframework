@@ -3,7 +3,7 @@
   <Import Project="$(KitpymesRoot)docs/props/Common.Build.props" Condition="Exists('$(KitpymesRoot)docs/props/Common.Build.props')" />
 
   <ItemGroup>
-    <PackageReference Include="Kitpymes.Core.Shared" Version="2.0.1" />
+    <PackageReference Include="Kitpymes.Core.Shared" Version="3.0.0" />
 
     <PackageReference Include="Kitpymes.Core.Entities" Version="2.0.0" />
 

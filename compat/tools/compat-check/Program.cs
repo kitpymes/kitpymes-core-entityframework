@@ -163,7 +163,7 @@ sealed class Asm
 
 static class Sig
 {
-    public static readonly Provider Provider = new();
+    public static readonly TypeNames Provider = new();
 
     public static string Method(MethodSignature<string> s) =>
         $"{s.ReturnType}({string.Join(",", s.ParameterTypes)}){(s.GenericParameterCount > 0 ? "`" + s.GenericParameterCount : "")}";
@@ -177,7 +177,7 @@ static class Sig
         return (ns.Length > 0 ? ns + "." : "") + name;
     }
 
-    public sealed class Provider : ISignatureTypeProvider<string, object?>
+    public sealed class TypeNames : ISignatureTypeProvider<string, object?>
     {
         public string GetArrayType(string e, ArrayShape s) => e + "[" + new string(',', s.Rank - 1) + "]";
         public string GetByReferenceType(string e) => e + "&";

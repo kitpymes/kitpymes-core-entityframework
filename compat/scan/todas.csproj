@@ -18,9 +18,9 @@
     <PackageReference Include="Kitpymes.Core.Validations" Version="4.0.0" />
     <PackageReference Include="Kitpymes.Core.Validations.Abstractions" Version="4.0.0" />
     <PackageReference Include="Kitpymes.Core.Validations.FluentValidation" Version="4.0.0" />
-    <PackageReference Include="Kitpymes.Core.EntityFramework" Version="2.3.0" />
+    <PackageReference Include="Kitpymes.Core.EntityFramework" Version="2.3.1" />
     <PackageReference Include="Kitpymes.Core.Api" Version="2.2.0" />
-    <PackageReference Include="Kitpymes.Core.Security" Version="2.7.0" />
+    <PackageReference Include="Kitpymes.Core.Security" Version="2.7.1" />
     <PackageReference Include="Kitpymes.Core.Mediator" Version="2.0.0" />
     <PackageReference Include="Kitpymes.Core.Mediator.Abstractions" Version="2.0.0" />
     <PackageReference Include="Kitpymes.Core.Mapper" Version="1.0.1" />

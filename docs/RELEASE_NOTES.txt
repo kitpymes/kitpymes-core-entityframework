@@ -1,3 +1,9 @@
+# v.2.3.1
+Corrección: funciona con Kitpymes.Core.Shared 3.0.0.
+- Con Shared 3.0.0, la 2.3.0 compilaba pero fallaba al crear el modelo con MissingMethodException (VerifyExtensions.ToIsNullOrAny): llamaba a un método que Shared marcó obsoleto en la 2.1.0 (KPY0001) y quitó en la 3.0.0. WithFilter (y WithActiveFilter y WithDeleteFilter), WithShadowProperties y WithTenantShadowProperty ya no lo usan; hacen lo mismo que antes.
+- Sigue dependiendo de Shared >= 2.0.1: vale con Shared 2.x y con 3.x. Para subir a Shared 3.0.0, subir antes a esta versión.
+- Sin cambios de API ni de comportamiento.
+
 # v.2.3.0
 Correcciones encontradas al probar contra una base de datos de verdad (SQLite) y miembros nuevos. Versión menor por la API nueva; ninguna quita ni cambia API pública. Varias cambian el comportamiento: revisar antes de actualizar.
 

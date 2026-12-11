@@ -85,59 +85,56 @@ public static class ShadowPropertiesExtensions
         {
             var entities = modelBuilder.ToThrowIfNullOrEmpty().GetEntityTypes<IEntityBase>();
 
-            if (!entities.ToIsNullOrAny())
+            var userIdType = typeof(TUserId);
+
+            foreach (var entity in entities)
             {
-                var userIdType = typeof(TUserId);
-
-                foreach (var entity in entities)
+                if (typeof(IAuditedCreation).IsAssignableFrom(entity))
                 {
-                    if (typeof(IAuditedCreation).IsAssignableFrom(entity))
-                    {
-                        modelBuilder?.Entity(entity).Property<DateTimeOffset>(IAuditedCreation.CreatedDate).IsRequired();
-                        modelBuilder?.Entity(entity).Property(userIdType, IAuditedCreation.CreatedUserId).IsRequired();
-                    }
+                    modelBuilder?.Entity(entity).Property<DateTimeOffset>(IAuditedCreation.CreatedDate).IsRequired();
+                    modelBuilder?.Entity(entity).Property(userIdType, IAuditedCreation.CreatedUserId).IsRequired();
+                }
 
-                    if (typeof(IAuditedModification).IsAssignableFrom(entity))
-                    {
-                        modelBuilder?.Entity(entity).Property<DateTimeOffset?>(IAuditedModification.ModifiedDate);
-                        modelBuilder?.Entity(entity).Property(userIdType, IAuditedModification.ModifiedUserId);
-                    }
+                if (typeof(IAuditedModification).IsAssignableFrom(entity))
+                {
+                    modelBuilder?.Entity(entity).Property<DateTimeOffset?>(IAuditedModification.ModifiedDate);
+                    modelBuilder?.Entity(entity).Property(userIdType, IAuditedModification.ModifiedUserId);
+                }
 
-                    if (typeof(IAuditedDeletion).IsAssignableFrom(entity))
-                    {
-                        modelBuilder?.Entity(entity).Property<DateTimeOffset?>(IAuditedDeletion.DeletedDate);
-                        modelBuilder?.Entity(entity).Property(userIdType, IAuditedDeletion.DeletedUserId);
-                    }
+                if (typeof(IAuditedDeletion).IsAssignableFrom(entity))
+                {
+                    modelBuilder?.Entity(entity).Property<DateTimeOffset?>(IAuditedDeletion.DeletedDate);
+                    modelBuilder?.Entity(entity).Property(userIdType, IAuditedDeletion.DeletedUserId);
+                }
 
-                    if (typeof(IActive).IsAssignableFrom(entity))
-                    {
-                        modelBuilder?.Entity(entity).Property<bool>(IActive.IsActive).HasDefaultValue(true).IsRequired();
-                    }
+                if (typeof(IActive).IsAssignableFrom(entity))
+                {
+                    modelBuilder?.Entity(entity).Property<bool>(IActive.IsActive).HasDefaultValue(true).IsRequired();
+                }
 
-                    if (typeof(IDefault).IsAssignableFrom(entity))
-                    {
-                        modelBuilder?.Entity(entity).Property<bool>(IDefault.IsDefault).HasDefaultValue(false).IsRequired();
-                    }
+                if (typeof(IDefault).IsAssignableFrom(entity))
+                {
+                    modelBuilder?.Entity(entity).Property<bool>(IDefault.IsDefault).HasDefaultValue(false).IsRequired();
+                }
 
-                    if (typeof(IDelete).IsAssignableFrom(entity))
-                    {
-                        modelBuilder?.Entity(entity).Property<bool>(IDelete.IsDelete).IsRequired();
-                    }
+                if (typeof(IDelete).IsAssignableFrom(entity))
+                {
+                    modelBuilder?.Entity(entity).Property<bool>(IDelete.IsDelete).IsRequired();
+                }
 
-                    if (typeof(IStatic).IsAssignableFrom(entity))
-                    {
-                        modelBuilder?.Entity(entity).Property<bool>(IStatic.IsStatic).IsRequired();
-                    }
+                if (typeof(IStatic).IsAssignableFrom(entity))
+                {
+                    modelBuilder?.Entity(entity).Property<bool>(IStatic.IsStatic).IsRequired();
+                }
 
-                    if (typeof(INotVisible).IsAssignableFrom(entity))
-                    {
-                        modelBuilder?.Entity(entity).Property<bool>(INotVisible.IsNotVisible).IsRequired();
-                    }
+                if (typeof(INotVisible).IsAssignableFrom(entity))
+                {
+                    modelBuilder?.Entity(entity).Property<bool>(INotVisible.IsNotVisible).IsRequired();
+                }
 
-                    if (typeof(IRowVersion).IsAssignableFrom(entity))
-                    {
-                        modelBuilder?.Entity(entity).Property<long>(IRowVersion.RowVersion).IsRequired();
-                    }
+                if (typeof(IRowVersion).IsAssignableFrom(entity))
+                {
+                    modelBuilder?.Entity(entity).Property<long>(IRowVersion.RowVersion).IsRequired();
                 }
             }
         }
@@ -160,12 +157,9 @@ public static class ShadowPropertiesExtensions
         {
             var entities = modelBuilder.ToThrowIfNullOrEmpty().GetEntityTypes<ITenant>();
 
-            if (!entities.ToIsNullOrAny())
+            foreach (var entity in entities)
             {
-                foreach (var entity in entities)
-                {
-                    modelBuilder.Entity(entity).Property<TTenantId>(ITenant.TenantId);
-                }
+                modelBuilder.Entity(entity).Property<TTenantId>(ITenant.TenantId);
             }
         }
 

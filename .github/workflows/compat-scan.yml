@@ -1,0 +1,29 @@
+name: compat-scan
+on:
+  push:
+    branches: ['exp/compat-scan']
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { nombre: 'ultimas', shared: '3.0.0', entities: '4.0.0' }
+          - { nombre: 'shared-2.1.2-entities-3.1.0', shared: '2.1.2', entities: '3.1.0' }
+          - { nombre: 'shared-2.1.2-entities-4.0.0', shared: '2.1.2', entities: '4.0.0' }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Juntar las librerías publicadas
+        run: dotnet build compat/scan/todas.csproj -c Release -o out -p:VShared=${{ matrix.shared }} -p:VEntities=${{ matrix.entities }} -nologo -v q
+      - name: Comprobar
+        run: |
+          ls out | grep -i '^Kitpymes' 
+          dotnet run --project compat/tools/compat-check -c Release -- out || echo "SALIDA=$?"

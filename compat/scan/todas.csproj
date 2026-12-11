@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Las últimas versiones publicadas de todas las librerías, juntas, como las usaría una aplicación. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+    <NuGetAudit>false</NuGetAudit>
+    <NoWarn>$(NoWarn);NU1608;NU1701</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Kitpymes.Core.Shared" Version="$(VShared)" />
+    <PackageReference Include="Kitpymes.Core.Results" Version="1.2.2" />
+    <PackageReference Include="Kitpymes.Core.Repositories" Version="2.0.1" />
+    <PackageReference Include="Kitpymes.Core.Entities" Version="$(VEntities)" />
+    <PackageReference Include="Kitpymes.Core.Logger" Version="3.0.0" />
+    <PackageReference Include="Kitpymes.Core.Logger.Abstractions" Version="3.0.0" />
+    <PackageReference Include="Kitpymes.Core.Logger.Serilog" Version="3.0.0" />
+    <PackageReference Include="Kitpymes.Core.Validations" Version="4.0.0" />
+    <PackageReference Include="Kitpymes.Core.Validations.Abstractions" Version="4.0.0" />
+    <PackageReference Include="Kitpymes.Core.Validations.FluentValidation" Version="4.0.0" />
+    <PackageReference Include="Kitpymes.Core.EntityFramework" Version="2.3.0" />
+    <PackageReference Include="Kitpymes.Core.Api" Version="2.2.0" />
+    <PackageReference Include="Kitpymes.Core.Security" Version="2.7.0" />
+    <PackageReference Include="Kitpymes.Core.Mediator" Version="2.0.0" />
+    <PackageReference Include="Kitpymes.Core.Mediator.Abstractions" Version="2.0.0" />
+    <PackageReference Include="Kitpymes.Core.Mapper" Version="1.0.1" />
+  </ItemGroup>
+</Project>

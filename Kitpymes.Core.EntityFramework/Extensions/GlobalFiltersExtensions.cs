@@ -91,26 +91,23 @@ public static class GlobalFiltersExtensions
     {
         var entities = modelBuilder.GetEntityTypes<TInterface>();
 
-        if (!entities.ToIsNullOrAny())
+        foreach (var entity in entities)
         {
-            foreach (var entity in entities)
+            var newParam = Expression.Parameter(entity);
+
+            var newbody = ReplacingExpressionVisitor.Replace(expression?.Parameters.Single(), newParam, expression?.Body);
+
+            var entityBuilder = modelBuilder!.Entity(entity);
+
+            // HasQueryFilter sustituye el filtro anterior: se combina con él para que convivan.
+            if (entityBuilder.Metadata.GetQueryFilter() is LambdaExpression previous)
             {
-                var newParam = Expression.Parameter(entity);
+                var previousBody = ReplacingExpressionVisitor.Replace(previous.Parameters.Single(), newParam, previous.Body);
 
-                var newbody = ReplacingExpressionVisitor.Replace(expression?.Parameters.Single(), newParam, expression?.Body);
-
-                var entityBuilder = modelBuilder!.Entity(entity);
-
-                // HasQueryFilter sustituye el filtro anterior: se combina con él para que convivan.
-                if (entityBuilder.Metadata.GetQueryFilter() is LambdaExpression previous)
-                {
-                    var previousBody = ReplacingExpressionVisitor.Replace(previous.Parameters.Single(), newParam, previous.Body);
-
-                    newbody = Expression.AndAlso(previousBody, newbody);
-                }
-
-                entityBuilder.HasQueryFilter(Expression.Lambda(newbody, newParam));
+                newbody = Expression.AndAlso(previousBody, newbody);
             }
+
+            entityBuilder.HasQueryFilter(Expression.Lambda(newbody, newParam));
         }
     }
 }

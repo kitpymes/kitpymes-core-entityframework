@@ -8,6 +8,7 @@
 namespace Kitpymes.Core.EntityFramework;
 
 using System;
+using System.Linq;
 using Kitpymes.Core.Entities;
 using Kitpymes.Core.Entities.ShadowProperties;
 using Kitpymes.Core.Shared.Extensions;
@@ -85,7 +86,7 @@ public static class ShadowPropertiesExtensions
         {
             var entities = modelBuilder.ToThrowIfNullOrEmpty().GetEntityTypes<IEntityBase>();
 
-            if (!entities.ToIsNullOrAny())
+            if (entities is not null && entities.Any())
             {
                 var userIdType = typeof(TUserId);
 
@@ -160,7 +161,7 @@ public static class ShadowPropertiesExtensions
         {
             var entities = modelBuilder.ToThrowIfNullOrEmpty().GetEntityTypes<ITenant>();
 
-            if (!entities.ToIsNullOrAny())
+            if (entities is not null && entities.Any())
             {
                 foreach (var entity in entities)
                 {

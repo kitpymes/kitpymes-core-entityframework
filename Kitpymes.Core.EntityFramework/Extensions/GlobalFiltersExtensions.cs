@@ -91,7 +91,7 @@ public static class GlobalFiltersExtensions
     {
         var entities = modelBuilder.GetEntityTypes<TInterface>();
 
-        if (!entities.ToIsNullOrAny())
+        if (entities is not null && entities.Any())
         {
             foreach (var entity in entities)
             {

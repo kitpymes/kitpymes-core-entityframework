@@ -18,6 +18,7 @@ foreach (var file in Directory.GetFiles(dir, prefix + "*.dll"))
 if (asms.Count < 2) { Console.Error.WriteLine($"Sólo {asms.Count} ensamblados {prefix}* en {dir}: no hay nada que comprobar."); return 2; }
 
 int fallos = 0, refs = 0;
+var noComprobables = new SortedSet<string>(StringComparer.Ordinal);
 foreach (var a in asms.Values.OrderBy(x => x.Name))
 {
     var r = a.Reader;
@@ -50,6 +51,7 @@ foreach (var a in asms.Values.OrderBy(x => x.Name))
     }
 }
 Console.WriteLine($"{asms.Count} ensamblados, {refs} referencias entre ellos, {fallos} que no existen.");
+foreach (var n in noComprobables) Console.WriteLine("::warning::No comprobable (heredado de fuera de " + prefix + "): " + n);
 foreach (var a in asms.Values.OrderBy(x => x.Name)) Console.WriteLine($"  {a.Name} {a.Version}");
 if (refs == 0) { Console.Error.WriteLine("Ninguna referencia entre ensamblados: no se ha comprobado nada."); return 2; }
 return fallos == 0 ? 0 : 1;
@@ -63,9 +65,14 @@ bool Find(Asm t, string type, string name, MemberReferenceKind kind, string sig,
     if (td.Members.Contains(key)) return true;
     // Un miembro heredado: se sigue la base si es de los ensamblados comprobados.
     if (td.BaseAsm is null || td.BaseType is null) return false;
-    if (!asms.TryGetValue(td.BaseAsm, out var b))
-        return true; // base fuera de Kitpymes (EF Core, ASP.NET…): no se puede comprobar aquí
-    return Find(b, td.BaseType, name, kind, sig, depth + 1);
+    if (asms.TryGetValue(td.BaseAsm, out var b))
+        return Find(b, td.BaseType, name, kind, sig, depth + 1);
+    // La base no es de Kitpymes. Si es object, ValueType o Enum, sólo pueden venir de ella sus miembros conocidos;
+    // cualquier otro no existe. Si es otra (DbContext, Exception…), no se puede comprobar aquí: se avisa.
+    if (td.BaseType is "System.Object" or "System.ValueType" or "System.Enum")
+        return name is "ToString" or "Equals" or "GetHashCode" or "GetType" or "MemberwiseClone" or "Finalize" or "ReferenceEquals" or "CompareTo" or "HasFlag";
+    noComprobables.Add($"{type}.{name} {sig} (base {td.BaseType})");
+    return true;
 }
 
 sealed class TypeInfo

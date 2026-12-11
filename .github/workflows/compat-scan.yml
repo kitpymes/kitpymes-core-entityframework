@@ -26,4 +26,6 @@ jobs:
       - name: Comprobar
         run: |
           ls out | grep -i '^Kitpymes' 
-          dotnet run --project compat/tools/compat-check -c Release -- out || echo "SALIDA=$?"
+          set +e
+          dotnet run --project compat/tools/compat-check -c Release -- out
+          echo "SALIDA=$?"

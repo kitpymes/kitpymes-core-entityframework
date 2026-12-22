@@ -8,8 +8,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Kitpymes.Core.EntityFramework.Tests.Sqlite
 {
     /// <summary>
-    /// Lo que hacen al guardar WithChangeTracker y WithTenantChangeTracker (auditoría, borrado lógico, estáticas,
-    /// inquilino), lo que monta WithShadowProperties en el modelo y los filtros globales, contra SQLite.
+    /// Lo que pone cada guardado (auditoría, borrado lógico, estáticas), lo que monta WithShadowProperties en el modelo y los filtros globales, contra SQLite.
     /// </summary>
     [TestClass]
     public class ChangeTrackerSqliteTests
@@ -17,7 +16,7 @@ namespace Kitpymes.Core.EntityFramework.Tests.Sqlite
         #region Añadir
 
         [TestMethod]
-        public void WithChangeTracker_Added_RellenaAuditoriaActivoNoBorradoYVersion()
+        public void Guardar_Added_RellenaAuditoriaActivoNoBorradoYVersion()
         {
             using var db = new SqliteDatabase();
             using var context = db.NewContext();
@@ -25,7 +24,8 @@ namespace Kitpymes.Core.EntityFramework.Tests.Sqlite
             context.Add(entity);
             var antes = DateTimeOffset.UtcNow;
 
-            context.WithChangeTracker("usuario-1");
+            context.UserId = "usuario-1";
+            context.SaveChanges();
 
             var entry = context.Entry(entity);
             var creada = (DateTimeOffset)entry.Property(IAuditedCreation.CreatedDate).CurrentValue!;
@@ -44,7 +44,7 @@ namespace Kitpymes.Core.EntityFramework.Tests.Sqlite
         }
 
         [TestMethod]
-        public void WithChangeTracker_Added_PonActivoYNoBorradoAunqueVinieranAlReves()
+        public void Guardar_Added_PonActivoYNoBorradoAunqueVinieranAlReves()
         {
             using var db = new SqliteDatabase();
             using var context = db.NewContext();
@@ -53,67 +53,35 @@ namespace Kitpymes.Core.EntityFramework.Tests.Sqlite
             context.Entry(entity).Property(IActive.IsActive).CurrentValue = false;
             context.Entry(entity).Property(IDelete.IsDelete).CurrentValue = true;
 
-            context.WithChangeTracker("usuario-1");
+            context.UserId = "usuario-1";
+            context.SaveChanges();
 
             Assert.AreEqual(true, context.Entry(entity).Property(IActive.IsActive).CurrentValue);
             Assert.AreEqual(false, context.Entry(entity).Property(IDelete.IsDelete).CurrentValue);
         }
 
         [TestMethod]
-        public void WithChangeTracker_Added_SinUsuario_Lanza()
+        public void Guardar_Added_SinUsuario_Lanza()
         {
             using var db = new SqliteDatabase();
             using var context = db.NewContext();
             context.Add(new AuditedEntity("ana"));
 
-            Assert.ThrowsExactly<SharedException>(() => context.WithChangeTracker<string?>(null));
+            context.UserId = null;
+
+            Assert.ThrowsExactly<InvalidOperationException>(() => context.SaveChanges());
         }
 
         [TestMethod]
-        public void WithChangeTracker_Desactivado_NoTocaNada()
-        {
-            using var db = new SqliteDatabase();
-            using var context = db.NewContext();
-            var entity = new AuditedEntity("ana");
-            context.Add(entity);
-
-            var result = context.WithChangeTracker("usuario-1", enabled: false);
-
-            Assert.AreSame(context, result);
-            Assert.IsNull(context.Entry(entity).Property(IAuditedCreation.CreatedUserId).CurrentValue);
-            Assert.AreEqual(0L, context.Entry(entity).Property(IRowVersion.RowVersion).CurrentValue);
-        }
-
-        [TestMethod]
-        public void WithChangeTracker_ContextoNulo_LanzaSoloSiEstaActivado()
-        {
-            DbContext context = null!;
-
-            Assert.ThrowsExactly<SharedException>(() => context.WithChangeTracker("usuario-1"));
-            Assert.IsNull(context.WithChangeTracker("usuario-1", enabled: false));
-            Assert.ThrowsExactly<SharedException>(() => context.WithTenantChangeTracker("t1"));
-            Assert.IsNull(context.WithTenantChangeTracker("t1", enabled: false));
-        }
-
-        [TestMethod]
-        public void WithChangeTracker_SinCambios_DevuelveElContexto()
-        {
-            using var db = new SqliteDatabase();
-            using var context = db.NewContext();
-
-            Assert.AreSame(context, context.WithChangeTracker<string?>(null));
-            Assert.AreSame(context, context.WithTenantChangeTracker<string?>(null));
-        }
-
-        [TestMethod]
-        public void WithChangeTracker_NotMapped_NoLaToca()
+        public void Guardar_NotMapped_NoLaToca()
         {
             using var db = new SqliteDatabase();
             using var context = db.NewContext();
             var entity = new NotMappedEntity { Name = "fuera" };
             context.Add(entity);
 
-            context.WithChangeTracker("usuario-1");
+            context.UserId = "usuario-1";
+            context.SaveChanges();
 
             Assert.IsNull(context.Entry(entity).Property(IAuditedCreation.CreatedUserId).CurrentValue);
             Assert.IsNull(context.Entry(entity).Property(IAuditedCreation.CreatedDate).CurrentValue);
@@ -125,7 +93,7 @@ namespace Kitpymes.Core.EntityFramework.Tests.Sqlite
         #region Borrar
 
         [TestMethod]
-        public void WithChangeTracker_Deleted_BorradoLogico()
+        public void Guardar_Deleted_BorradoLogico()
         {
             using var db = new SqliteDatabase();
             var id = Guardar(db, new AuditedEntity("ana"));
@@ -135,10 +103,11 @@ namespace Kitpymes.Core.EntityFramework.Tests.Sqlite
                 context.Remove(entity);
                 var antes = DateTimeOffset.UtcNow;
 
-                context.WithChangeTracker("usuario-2");
+                context.UserId = "usuario-2";
+                context.SaveChanges();
 
                 var entry = context.Entry(entity);
-                Assert.AreEqual(EntityState.Modified, entry.State);
+                Assert.AreEqual(EntityState.Unchanged, entry.State);
                 Assert.AreEqual("usuario-2", entry.Property(IAuditedDeletion.DeletedUserId).CurrentValue);
                 var borrada = (DateTimeOffset)entry.Property(IAuditedDeletion.DeletedDate).CurrentValue!;
                 Assert.IsTrue(borrada >= antes && borrada <= DateTimeOffset.UtcNow);
@@ -154,18 +123,20 @@ namespace Kitpymes.Core.EntityFramework.Tests.Sqlite
         }
 
         [TestMethod]
-        public void WithChangeTracker_Deleted_SinUsuario_Lanza()
+        public void Guardar_Deleted_SinUsuario_Lanza()
         {
             using var db = new SqliteDatabase();
             var id = Guardar(db, new AuditedEntity("ana"));
             using var context = db.NewContext();
             context.Remove(context.Set<AuditedEntity>().Single(x => x.Id == id));
 
-            Assert.ThrowsExactly<SharedException>(() => context.WithChangeTracker<string?>(null));
+            context.UserId = null;
+
+            Assert.ThrowsExactly<InvalidOperationException>(() => context.SaveChanges());
         }
 
         [TestMethod]
-        public void WithChangeTracker_DeletedEstatica_LanzaYNoBorra()
+        public void Guardar_DeletedEstatica_LanzaYNoBorra()
         {
             using var db = new SqliteDatabase();
             long id;
@@ -182,7 +153,7 @@ namespace Kitpymes.Core.EntityFramework.Tests.Sqlite
             {
                 context.Remove(context.Set<StaticEntity>().Single(x => x.Id == id));
 
-                var exception = Assert.ThrowsExactly<DbUpdateException>(() => context.WithChangeTracker("usuario-1"));
+                var exception = Assert.ThrowsExactly<DbUpdateException>(() => context.SaveChanges());
                 StringAssert.Contains(exception.Message, "estática");
             }
 
@@ -191,7 +162,7 @@ namespace Kitpymes.Core.EntityFramework.Tests.Sqlite
         }
 
         [TestMethod]
-        public void WithChangeTracker_DeletedNoEstatica_BorradoLogico()
+        public void Guardar_DeletedNoEstatica_BorradoLogico()
         {
             using var db = new SqliteDatabase();
             long id;
@@ -206,7 +177,6 @@ namespace Kitpymes.Core.EntityFramework.Tests.Sqlite
             using (var context = db.NewContext())
             {
                 context.Remove(context.Set<StaticEntity>().Single(x => x.Id == id));
-                context.WithChangeTracker("usuario-1");
                 context.SaveChanges();
             }
 
@@ -216,82 +186,7 @@ namespace Kitpymes.Core.EntityFramework.Tests.Sqlite
 
         #endregion Borrar
 
-        #region Inquilino
-
-        [TestMethod]
-        public void WithTenantChangeTracker_Added_PoneElInquilino()
-        {
-            using var db = new SqliteDatabase();
-            using var context = db.NewContext();
-            var sinInquilino = new AuditedEntity("a");
-            var otroInquilino = new AuditedEntity("b");
-            var mismoInquilino = new AuditedEntity("c");
-            context.AddRange(sinInquilino, otroInquilino, mismoInquilino);
-            context.Entry(otroInquilino).Property(ITenant.TenantId).CurrentValue = "t0";
-            context.Entry(mismoInquilino).Property(ITenant.TenantId).CurrentValue = "t1";
-
-            var result = context.WithTenantChangeTracker("t1");
-
-            Assert.AreSame(context, result);
-            Assert.AreEqual("t1", context.Entry(sinInquilino).Property(ITenant.TenantId).CurrentValue);
-            Assert.AreEqual("t1", context.Entry(otroInquilino).Property(ITenant.TenantId).CurrentValue);
-            Assert.AreEqual("t1", context.Entry(mismoInquilino).Property(ITenant.TenantId).CurrentValue);
-        }
-
-        [TestMethod]
-        public void WithTenantChangeTracker_SoloLasAnadidas()
-        {
-            using var db = new SqliteDatabase();
-            var id = Guardar(db, new AuditedEntity("ana"));
-            using var context = db.NewContext();
-            var entity = context.Set<AuditedEntity>().Single(x => x.Id == id);
-            entity.Name = "otra";
-
-            context.WithTenantChangeTracker("t1");
-
-            Assert.IsNull(context.Entry(entity).Property(ITenant.TenantId).CurrentValue, "Cambia el inquilino de una entidad que no es nueva.");
-        }
-
-        [TestMethod]
-        public void WithTenantChangeTracker_SinInquilino_LanzaSoloSiHayAnadidasConInquilino()
-        {
-            using var db = new SqliteDatabase();
-            using var context = db.NewContext();
-            context.Add(new StaticEntity { Name = "sin inquilino" });
-
-            Assert.AreSame(context, context.WithTenantChangeTracker<string?>(null));
-
-            context.Add(new AuditedEntity("con inquilino"));
-            Assert.ThrowsExactly<SharedException>(() => context.WithTenantChangeTracker<string?>(null));
-        }
-
-        [TestMethod]
-        public void WithTenantChangeTracker_Desactivado_NoTocaNada()
-        {
-            using var db = new SqliteDatabase();
-            using var context = db.NewContext();
-            var entity = new AuditedEntity("a");
-            context.Add(entity);
-
-            context.WithTenantChangeTracker("t1", enabled: false);
-
-            Assert.IsNull(context.Entry(entity).Property(ITenant.TenantId).CurrentValue);
-        }
-
-        [TestMethod]
-        public void WithTenantChangeTracker_NotMapped_NoLaToca()
-        {
-            using var db = new SqliteDatabase();
-            using var context = db.NewContext();
-            context.Add(new NotMappedEntity { Name = "fuera" });
-
-            // NotMappedEntity no es ITenant ni se mira: con inquilino nulo no lanza.
-            Assert.AreSame(context, context.WithTenantChangeTracker<string?>(null));
-        }
-
-        #endregion Inquilino
-
-        #region Filtros
+#region Filtros
 
         [TestMethod]
         public void Filtros_Borrado_QuitaLasBorradas()
@@ -302,7 +197,8 @@ namespace Kitpymes.Core.EntityFramework.Tests.Sqlite
                 context.Add(new StaticEntity { Name = "viva" });
                 var borrada = new StaticEntity { Name = "borrada" };
                 context.Add(borrada);
-                context.Entry(borrada).Property(IDelete.IsDelete).CurrentValue = true;
+                context.SaveChanges();
+                context.Remove(borrada);
                 context.SaveChanges();
             }
 
@@ -338,11 +234,11 @@ namespace Kitpymes.Core.EntityFramework.Tests.Sqlite
             using var db = new SqliteDatabase();
             using var context = db.NewFilteredContext();
 
-            Assert.IsNotNull(context.Model.FindEntityType(typeof(AuditedEntity))!.GetQueryFilter());
-            Assert.IsNotNull(context.Model.FindEntityType(typeof(StaticEntity))!.GetQueryFilter(), "StaticEntity es IDelete.");
-            Assert.IsNull(context.Model.FindEntityType(typeof(NotMappedEntity))!.GetQueryFilter(), "Filtra una entidad INotMapped.");
+            Assert.IsNotNull(context.Model.FindEntityType(typeof(AuditedEntity))!.GetDeclaredQueryFilters().SingleOrDefault());
+            Assert.IsNotNull(context.Model.FindEntityType(typeof(StaticEntity))!.GetDeclaredQueryFilters().SingleOrDefault(), "StaticEntity es IDelete.");
+            Assert.IsNull(context.Model.FindEntityType(typeof(NotMappedEntity))!.GetDeclaredQueryFilters().SingleOrDefault(), "Filtra una entidad INotMapped.");
             using var unfiltered = db.NewContext();
-            Assert.IsNull(unfiltered.Model.FindEntityType(typeof(AuditedEntity))!.GetQueryFilter(), "Filtra con los filtros desactivados.");
+            Assert.IsNull(unfiltered.Model.FindEntityType(typeof(AuditedEntity))!.GetDeclaredQueryFilters().SingleOrDefault(), "Filtra con los filtros desactivados.");
         }
 
         #endregion Filtros
@@ -401,7 +297,7 @@ namespace Kitpymes.Core.EntityFramework.Tests.Sqlite
             var entity = builder.Model.FindEntityType(typeof(AuditedEntity))!;
             Assert.IsNull(entity.FindProperty(IAuditedCreation.CreatedDate));
             Assert.IsNull(entity.FindProperty(ITenant.TenantId));
-            Assert.IsNull(entity.GetQueryFilter());
+            Assert.IsNull(entity.GetDeclaredQueryFilters().SingleOrDefault());
         }
 
         [TestMethod]
@@ -432,7 +328,6 @@ namespace Kitpymes.Core.EntityFramework.Tests.Sqlite
         {
             using var context = db.NewContext();
             context.Add(entity);
-            context.WithChangeTracker("usuario-1");
             context.SaveChanges();
             return entity.Id;
         }

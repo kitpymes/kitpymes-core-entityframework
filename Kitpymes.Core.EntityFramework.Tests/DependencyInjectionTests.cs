@@ -50,7 +50,7 @@ namespace Kitpymes.Core.EntityFramework.Tests
         {
             using var context = new ServiceCollection().LoadInMemoryDatabase<SqliteContext>(databaseName: Guid.NewGuid().ToString());
 
-            Assert.IsTrue(CoreOptions(context).IsSensitiveDataLoggingEnabled);
+            Assert.IsFalse(CoreOptions(context).IsSensitiveDataLoggingEnabled, "Vuelca los valores de los parámetros sin que nadie lo pida.");
             Assert.IsTrue(CoreOptions(context).DetailedErrorsEnabled);
         }
 
@@ -95,7 +95,7 @@ namespace Kitpymes.Core.EntityFramework.Tests
                 seed.SaveChanges();
             }
 
-            using var context = Services(Environments.Development).LoadContext<SqliteContext>(options => options.WithOptions(o => o.UseSqlite(db.ConnectionString)).WithDelete().WithCreate());
+            using var context = Services(Environments.Development).LoadContext<SqliteContext>(options => options.WithOptions(o => o.UseSqlite(db.ConnectionString)).WithDelete().WithAllowDelete().WithCreate());
 
             Assert.AreEqual(0, context.Set<StaticEntity>().Count(), "WithDelete no borra la base.");
         }
@@ -167,8 +167,7 @@ namespace Kitpymes.Core.EntityFramework.Tests
             Assert.IsTrue(services.Any(x => x.ServiceType == typeof(IEntityFrameworkDbContext) && x.ImplementationType == typeof(SqliteContext)));
         }
 
-        // Protección de la 2.3.0: sólo en LoadSqlServer con SqlServerOptions, cuyas opciones antes no hacían nada. Con
-        // una conexión a un puerto cerrado, pasar la protección se ve como un fallo de conexión (SqlException).
+        // Con una conexión a un puerto cerrado, pasar la protección se ve como un fallo de conexión (SqlException).
         [TestMethod]
         [DataRow("Production")]
         [DataRow("Staging")]
@@ -223,7 +222,7 @@ namespace Kitpymes.Core.EntityFramework.Tests
         [TestMethod]
         public void LoadSqlServer_EnDevelopment_LlegaALaBase()
         {
-            Assert.ThrowsExactly<SqlException>(() => Services("development").LoadSqlServer<SqliteContext>(options => options.WithConnectionString(ClosedSqlServer).WithDelete().WithCreate()));
+            Assert.ThrowsExactly<SqlException>(() => Services("development").LoadSqlServer<SqliteContext>(options => options.WithConnectionString(ClosedSqlServer).WithDelete().WithAllowDelete().WithCreate()));
         }
 
         [TestMethod]
@@ -250,7 +249,7 @@ namespace Kitpymes.Core.EntityFramework.Tests
             WithoutEnvironmentVariables(() =>
             {
                 System.Environment.SetEnvironmentVariable("ASPNETCORE_ENVIRONMENT", "Development");
-                Assert.ThrowsExactly<SqlException>(() => new ServiceCollection().LoadSqlServer<SqliteContext>(options => options.WithConnectionString(ClosedSqlServer).WithDelete()));
+                Assert.ThrowsExactly<SqlException>(() => new ServiceCollection().LoadSqlServer<SqliteContext>(options => options.WithConnectionString(ClosedSqlServer).WithDelete().WithAllowDelete()));
             });
 
             WithoutEnvironmentVariables(() =>
@@ -287,7 +286,7 @@ namespace Kitpymes.Core.EntityFramework.Tests
 
                 System.Environment.SetEnvironmentVariable("ASPNETCORE_ENVIRONMENT", "Production");
                 var development = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Development });
-                Assert.ThrowsExactly<SqlException>(() => development.Services.LoadSqlServer<SqliteContext>(options => options.WithConnectionString(ClosedSqlServer).WithDelete()));
+                Assert.ThrowsExactly<SqlException>(() => development.Services.LoadSqlServer<SqliteContext>(options => options.WithConnectionString(ClosedSqlServer).WithDelete().WithAllowDelete()));
             });
         }
 
@@ -304,20 +303,182 @@ namespace Kitpymes.Core.EntityFramework.Tests
             });
         }
 
-        // Hasta la 3.0.0, el resto de caminos sigue como en la 2.2.0: LoadContext borra, crea o migra en cualquier entorno.
+        // Borrar exige un permiso dado desde código también en Development, y ese permiso no vale fuera.
         [TestMethod]
-        public void LoadContext_FueraDeDevelopment_SigueComoEnLa22()
+        public void LoadContext_ConDelete_SinPermiso_LanzaTambienEnDevelopment()
         {
-            using var db = new SqliteFileDatabase();
-            using (var seed = db.NewContext())
+            using var db = ConDatos();
+
+            var development = Assert.ThrowsExactly<SharedException>(() => Services(Environments.Development).LoadContext<SqliteContext>(options => options.WithOptions(o => o.UseSqlite(db.ConnectionString)).WithDelete().WithCreate()));
+            var production = Assert.ThrowsExactly<SharedException>(() => Services(Environments.Production).LoadContext<SqliteContext>(options => options.WithOptions(o => o.UseSqlite(db.ConnectionString)).WithDelete().WithAllowDelete()));
+
+            StringAssert.Contains(development.Message, "WithAllowDelete()");
+            StringAssert.Contains(production.Message, "WithAllowDeleteOutsideDevelopment()");
+            using var context = db.NewContext();
+            Assert.AreEqual(1, context.Set<StaticEntity>().Count(), "Ha borrado la base.");
+        }
+
+        [TestMethod]
+        public void LoadContext_ConDelete_ConPermisoParaTodos_BorraFueraDeDevelopment()
+        {
+            using var db = ConDatos();
+
+            using var context = Services(Environments.Production).LoadContext<SqliteContext>(options => options
+                .WithOptions(o => o.UseSqlite(db.ConnectionString))
+                .WithDelete()
+                .WithCreate()
+                .WithAllowDeleteOutsideDevelopment()
+                .WithAllowCreateOrMigrateOutsideDevelopment());
+
+            Assert.AreEqual(0, context.Set<StaticEntity>().Count());
+        }
+
+        [TestMethod]
+        public void LoadContext_ConCreateOMigrate_FueraDeDevelopment_Lanza()
+        {
+            using var db = new SqliteFileDatabase(create: false);
+
+            Assert.ThrowsExactly<SharedException>(() => Services(Environments.Production).LoadContext<SqliteContext>(options => options.WithOptions(o => o.UseSqlite(db.ConnectionString)).WithCreate()));
+            Assert.ThrowsExactly<SharedException>(() => Services(Environments.Production).LoadContext<SqliteContext>(options => options.WithOptions(o => o.UseSqlite(db.ConnectionString)).WithMigrate()));
+
+            Assert.AreEqual(0, db.Tables(nameof(StaticEntity)));
+        }
+
+        // Con dos contextos en la misma base, el segundo borraba lo del primero y no creaba lo suyo.
+        [TestMethod]
+        [DataRow(true)]
+        [DataRow(false)]
+        public void LoadContext_DosContextosEnLaMismaBase_CreaLasTablasDeLosDos(bool delete)
+        {
+            using var db = new SqliteFileDatabase(create: false);
+            var services = Services(Environments.Development);
+            void Options(EntityFrameworkOptions options) => options.WithOptions(o => o.UseSqlite(db.ConnectionString)).WithCreate().WithDelete(delete).WithAllowDelete();
+
+            using var first = services.LoadContext<SqliteContext>(Options);
+            first.Add(new StaticEntity { Name = "del primero" });
+            first.SaveChanges();
+            using var second = services.LoadContext<SaveContextPooled>(Options);
+            using var again = services.LoadContext<SaveContextPooled>(Options);
+
+            Assert.AreEqual(1, first.Set<StaticEntity>().Count(), "El segundo contexto ha borrado lo del primero.");
+            Assert.AreEqual(1, db.Tables(nameof(Plan)), "El segundo contexto no tiene sus tablas.");
+        }
+
+        [TestMethod]
+        [DataRow(true)]
+        [DataRow(false)]
+        public void LoadContext_ElSegundoContextoPideBorrar_LanzaYNoBorraLoDelPrimero(bool create)
+        {
+            using var db = create ? new SqliteFileDatabase(create: false) : ConDatos();
+            var services = Services(Environments.Development);
+            using var first = services.LoadContext<SqliteContext>(options => options.WithOptions(o => o.UseSqlite(db.ConnectionString)).WithCreate());
+
+            var exception = Assert.ThrowsExactly<InvalidOperationException>(() => services.LoadContext<SaveContextPooled>(options => options.WithOptions(o => o.UseSqlite(db.ConnectionString)).WithCreate().WithDelete().WithAllowDelete()));
+
+            StringAssert.Contains(exception.Message, nameof(SaveContextPooled));
+            Assert.AreEqual(1, db.Tables(nameof(StaticEntity)), "Ha borrado lo del primero.");
+        }
+
+        [TestMethod]
+        public void LoadContext_ElPrimeroMigraYElSegundoCrea_Lanza()
+        {
+            using var db = new SqliteFileDatabase(create: false);
+            var services = Services(Environments.Development);
+            using var first = services.LoadContext<SqliteContext>(options => options.WithOptions(o => o.UseSqlite(db.ConnectionString)).WithMigrate());
+
+            Assert.ThrowsExactly<InvalidOperationException>(() => services.LoadContext<SaveContextPooled>(options => options.WithOptions(o => o.UseSqlite(db.ConnectionString)).WithCreate()));
+        }
+
+        [TestMethod]
+        public void LoadContext_EnMemoria_ConDelete_EmpiezaDeCero()
+        {
+            var name = Guid.NewGuid().ToString();
+            void Options(EntityFrameworkOptions options) => options.WithOptions(o => o.UseInMemoryDatabase(name));
+            using (var seed = new ServiceCollection().LoadContext<SqliteContext>(Options))
             {
                 seed.Add(new StaticEntity { Name = "vieja" });
                 seed.SaveChanges();
             }
 
-            using var context = Services(Environments.Production).LoadContext<SqliteContext>(options => options.WithOptions(o => o.UseSqlite(db.ConnectionString)).WithDelete().WithCreate());
+            using var context = Services(Environments.Development).LoadContext<SqliteContext>(options =>
+            {
+                Options(options);
+                options.WithDelete().WithAllowDelete().WithCreate();
+            });
 
             Assert.AreEqual(0, context.Set<StaticEntity>().Count());
+        }
+
+        [TestMethod]
+        public void LoadSqlServer_ConOpcionesPropias_LleganAlContexto()
+        {
+            using var context = Services(Environments.Production).LoadSqlServer<SqliteContext>(options => options.WithConnectionString(SqlServerConnection).WithMigrationsHistory("__Historial", "identity").WithDomainEventsMaxRounds(7));
+
+            Assert.AreEqual("__Historial", Relational(context).MigrationsHistoryTableName);
+            Assert.IsTrue(context.GetService<IDbContextOptions>().Extensions.Any(x => x.Info.LogFragment.Contains("DomainEventsMaxRounds=7", StringComparison.Ordinal)));
+        }
+
+        [TestMethod]
+        public void LoadContext_ElModeloQueNoCuadra_FallaAlArrancar()
+        {
+            Assert.ThrowsExactly<InvalidOperationException>(() => new ServiceCollection().LoadContext<LateEntityContext>(options => options.WithOptions(o => o.UseSqlite("DataSource=:memory:"))));
+        }
+
+        [TestMethod]
+        public void LoadContext_ConHistorialDeMigraciones_UsaSuTabla()
+        {
+            using var db = new SqliteFileDatabase(create: false);
+
+            using var context = new ServiceCollection().LoadContext<SqliteContext>(options => options.WithOptions(o => o.UseSqlite(db.ConnectionString)).WithMigrationsHistory("__Historial", "identity"));
+
+            var relational = Relational(context);
+            Assert.AreEqual("__Historial", relational.MigrationsHistoryTableName);
+            Assert.AreEqual("identity", relational.MigrationsHistoryTableSchema);
+            Assert.ThrowsExactly<SharedException>(() => new EntityFrameworkOptions().WithMigrationsHistory(string.Empty));
+        }
+
+        [TestMethod]
+        public void LoadDatabase_LasOpcionesDeUnContextoNoPasanAlSiguiente()
+        {
+            var services = Services(Environments.Production);
+            services.AddSingleton(new DatabaseSettings { DbProvider = "SqlServer", SqlServerSettings = new SqlServerSettings { Connection = SqlServerConnection } });
+
+            services.LoadDatabase<IEntityFrameworkDbContext, SqliteContext>(options => options.WithMigrationsHistory("__Historial", "identity"));
+            services.LoadDatabase<SaveContextPooled>();
+
+            using var scope = services.BuildServiceProvider().CreateScope();
+            Assert.AreEqual("identity", Relational(scope.ServiceProvider.GetRequiredService<SqliteContext>()).MigrationsHistoryTableSchema);
+            Assert.IsNull(Relational(scope.ServiceProvider.GetRequiredService<SaveContextPooled>()).MigrationsHistoryTableSchema);
+        }
+
+        [TestMethod]
+        public void LoadDatabase_ConDeleteEnLaConfiguracion_LanzaSinConectar()
+        {
+            var services = Services(Environments.Development);
+            services.AddSingleton(new DatabaseSettings { DbProvider = "SqlServer", SqlServerSettings = new SqlServerSettings { Connection = ClosedSqlServer, Delete = true, Create = true } });
+
+            Assert.ThrowsExactly<SharedException>(() => services.LoadDatabase<SqliteContext>());
+            Assert.ThrowsExactly<SqlException>(() => services.LoadDatabase<SqliteContext>(options => options.WithAllowDelete()));
+            Assert.ThrowsExactly<SharedException>(() => services.LoadDatabase<SqliteContext>(), "El permiso de un contexto vale para el siguiente.");
+        }
+
+        [TestMethod]
+        public void LoadDatabase_Memory_AdmiteOpciones()
+        {
+            var services = new ServiceCollection();
+            services.AddSingleton(new DatabaseSettings { DbProvider = "Memory" });
+
+            services.LoadDatabase<SqliteContext>(options => options.WithMigrationsHistory("__Historial").WithDomainEventsMaxRounds(7));
+
+            using var scope = services.BuildServiceProvider().CreateScope();
+            var extension = scope.ServiceProvider.GetRequiredService<SqliteContext>().GetService<IDbContextOptions>().Extensions.Single(x => x.GetType().Namespace == "Kitpymes.Core.EntityFramework");
+            var debugInfo = new System.Collections.Generic.Dictionary<string, string>();
+            extension.Info.PopulateDebugInfo(debugInfo);
+            StringAssert.Contains(extension.Info.LogFragment, "DomainEventsMaxRounds=7");
+            Assert.AreEqual("7", debugInfo["Kitpymes:DomainEventsMaxRounds"]);
+            Assert.IsFalse(extension.Info.IsDatabaseProvider);
+            Assert.AreSame(extension.Info, extension.Info);
+            Assert.ThrowsExactly<ArgumentNullException>(() => services.LoadDatabase<SqliteContext>(null!));
         }
 
         [TestMethod]
@@ -333,22 +494,17 @@ namespace Kitpymes.Core.EntityFramework.Tests
             Assert.ThrowsExactly<SharedException>(() => Services(Environments.Production).LoadSqlServer<SqliteContext>(migrate.SqlServerSettings));
         }
 
-        // Lo que en la 2.2.0 ya funcionaba sigue igual en cualquier entorno: la propiedad asignada a mano, la
-        // configuración de appsettings y SqlServerSettings creado a mano.
+        // Por cualquier camino: la propiedad asignada a mano y SqlServerSettings creado a mano.
         [TestMethod]
-        public void LoadSqlServer_FueraDeDevelopment_LoQueYaFuncionabaSigueIgual()
+        public void LoadSqlServer_AjustesAMano_FueraDeDevelopment_Lanza()
         {
-            Assert.ThrowsExactly<SqlException>(() => Services(Environments.Production).LoadSqlServer<SqliteContext>(options =>
+            Assert.ThrowsExactly<SharedException>(() => Services(Environments.Production).LoadSqlServer<SqliteContext>(options =>
             {
                 options.WithConnectionString(ClosedSqlServer);
                 options.SqlServerSettings.Migrate = true;
             }));
 
-            Assert.ThrowsExactly<SqlException>(() => Services(Environments.Production).LoadSqlServer<SqliteContext>(new SqlServerSettings { Connection = ClosedSqlServer, Delete = true }));
-
-            var services = Services(Environments.Production);
-            services.AddSingleton(new DatabaseSettings { DbProvider = "SqlServer", SqlServerSettings = new SqlServerSettings { Connection = ClosedSqlServer, Delete = true, Create = true } });
-            Assert.ThrowsExactly<SqlException>(() => services.LoadDatabase<SqliteContext>());
+            Assert.ThrowsExactly<SharedException>(() => Services(Environments.Production).LoadSqlServer<SqliteContext>(new SqlServerSettings { Connection = ClosedSqlServer, Delete = true }));
         }
 
         // WithLogErrors de SqlServerOptions antes no hacía nada: fuera de Development registra los errores sin los
@@ -365,11 +521,12 @@ namespace Kitpymes.Core.EntityFramework.Tests
         }
 
         [TestMethod]
-        public void LoadSqlServer_LogErrorsDeLaConfiguracion_SigueComoEnLa22()
+        public void LoadSqlServer_LogErrorsDeLaConfiguracion_FueraDeDevelopment_SinDatosSensibles()
         {
             using var context = Services(Environments.Production).LoadSqlServer<SqliteContext>(new SqlServerSettings { Connection = ClosedSqlServer, LogErrors = true });
 
-            Assert.IsTrue(CoreOptions(context).IsSensitiveDataLoggingEnabled);
+            Assert.IsFalse(CoreOptions(context).IsSensitiveDataLoggingEnabled);
+            Assert.IsTrue(CoreOptions(context).DetailedErrorsEnabled);
         }
 
         [TestMethod]
@@ -436,6 +593,19 @@ namespace Kitpymes.Core.EntityFramework.Tests
             using var sin = new ServiceCollection().LoadSqlServer<SqliteContext, SqliteUnitOfWork>(options => options.WithConnectionString(SqlServerConnection));
             Assert.IsFalse(CoreOptions(sin).IsSensitiveDataLoggingEnabled, "Registra los errores sin LogErrors.");
         }
+
+        // Una base con una fila, para ver si se borra.
+        private static SqliteFileDatabase ConDatos()
+        {
+            var db = new SqliteFileDatabase();
+            using var seed = db.NewContext();
+            seed.Add(new StaticEntity { Name = "vieja" });
+            seed.SaveChanges();
+            return db;
+        }
+
+        private static RelationalOptionsExtension Relational(DbContext context)
+            => context.GetService<IDbContextOptions>().Extensions.OfType<RelationalOptionsExtension>().Single();
 
         private static ServiceCollection Services(string environment)
         {

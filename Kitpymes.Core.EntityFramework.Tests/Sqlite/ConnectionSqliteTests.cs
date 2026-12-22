@@ -43,7 +43,7 @@ namespace Kitpymes.Core.EntityFramework.Tests.Sqlite
             var unitOfWork = new SqliteUnitOfWork(context);
             unitOfWork.OpenTransaction();
 
-            Assert.ThrowsExactly<DbUpdateException>(() => unitOfWork.Save(useChangeTracker: false));
+            Assert.ThrowsExactly<DbUpdateException>(() => unitOfWork.Save());
 
             Assert.AreEqual(ConnectionState.Closed, context.Database.GetDbConnection().State, "La conexión sigue abierta.");
             Assert.IsNull(context.Database.CurrentTransaction, "La transacción sigue abierta.");
@@ -57,7 +57,7 @@ namespace Kitpymes.Core.EntityFramework.Tests.Sqlite
             var unitOfWork = new SqliteUnitOfWork(context);
             await unitOfWork.OpenTransactionAsync();
 
-            await Assert.ThrowsExactlyAsync<DbUpdateException>(() => unitOfWork.SaveAsync(useChangeTracker: false));
+            await Assert.ThrowsExactlyAsync<DbUpdateException>(() => unitOfWork.SaveAsync());
 
             Assert.AreEqual(ConnectionState.Closed, context.Database.GetDbConnection().State, "La conexión sigue abierta.");
             Assert.IsNull(context.Database.CurrentTransaction, "La transacción sigue abierta.");
@@ -71,11 +71,11 @@ namespace Kitpymes.Core.EntityFramework.Tests.Sqlite
             var unitOfWork = new SqliteUnitOfWork(context);
             unitOfWork.OpenTransaction();
             context.Add(new StaticEntity { Name = "uno" });
-            unitOfWork.Save(useChangeTracker: false);
+            unitOfWork.Save();
 
             unitOfWork.OpenTransaction();
             context.Add(new StaticEntity { Name = "dos" });
-            unitOfWork.Save(useChangeTracker: false);
+            unitOfWork.Save();
 
             using var other = db.NewContext();
             Assert.AreEqual(2, other.Set<StaticEntity>().Count());

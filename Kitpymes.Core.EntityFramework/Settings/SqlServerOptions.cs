@@ -103,27 +103,66 @@ namespace Kitpymes.Core.EntityFramework
         }
 
         /// <summary>
-        /// Permite que <c>WithDelete</c> borre la base al arrancar fuera del entorno Development. Sin esto, fuera de
-        /// Development borrar lanza. Peligroso: borra los datos en cada arranque.
+        /// Permite borrar la base al arrancar (<c>WithDelete</c>, o <c>Delete</c> en la configuración) en el entorno
+        /// Development. Sin esto, borrar lanza en cualquier entorno: borra los datos en cada arranque.
         /// </summary>
         /// <param name="enabled">Si se permite o no.</param>
         /// <returns>SqlServerOptions.</returns>
-        public SqlServerOptions WithAllowDeleteOutsideDevelopment(bool enabled = true)
+        public new SqlServerOptions WithAllowDelete(bool enabled = true)
         {
-            SqlServerSettings.AllowDeleteOutsideDevelopment = enabled;
+            base.WithAllowDelete(enabled);
 
             return this;
         }
 
         /// <summary>
-        /// Permite que <c>WithCreate</c> y <c>WithMigrate</c> cambien la base al arrancar fuera del entorno Development.
-        /// Sin esto, fuera de Development crear o migrar lanza.
+        /// Permite borrar la base al arrancar en cualquier entorno, también en producción. Peligroso: borra los datos en
+        /// cada arranque.
         /// </summary>
         /// <param name="enabled">Si se permite o no.</param>
         /// <returns>SqlServerOptions.</returns>
-        public SqlServerOptions WithAllowCreateOrMigrateOutsideDevelopment(bool enabled = true)
+        public new SqlServerOptions WithAllowDeleteOutsideDevelopment(bool enabled = true)
         {
-            SqlServerSettings.AllowCreateOrMigrateOutsideDevelopment = enabled;
+            base.WithAllowDeleteOutsideDevelopment(enabled);
+
+            return this;
+        }
+
+        /// <summary>
+        /// Permite crear o migrar la base al arrancar fuera del entorno Development. Sin esto, fuera de Development crear o
+        /// migrar lanza.
+        /// </summary>
+        /// <param name="enabled">Si se permite o no.</param>
+        /// <returns>SqlServerOptions.</returns>
+        public new SqlServerOptions WithAllowCreateOrMigrateOutsideDevelopment(bool enabled = true)
+        {
+            base.WithAllowCreateOrMigrateOutsideDevelopment(enabled);
+
+            return this;
+        }
+
+        /// <summary>
+        /// Pone la tabla del historial de migraciones de este contexto: con varios contextos en la misma base, cada uno
+        /// necesita la suya. No vale para las factorías de diseño, que construyen sus opciones a mano.
+        /// </summary>
+        /// <param name="table">Nombre de la tabla.</param>
+        /// <param name="schema">Esquema de la tabla.</param>
+        /// <returns>SqlServerOptions.</returns>
+        public new SqlServerOptions WithMigrationsHistory(string table, string? schema = null)
+        {
+            base.WithMigrationsHistory(table, schema);
+
+            return this;
+        }
+
+        /// <summary>
+        /// Pone el tope de vueltas de un guardado cuyos eventos de dominio levantan otros eventos (por defecto, 10).
+        /// </summary>
+        /// <param name="rounds">Las vueltas, al menos una.</param>
+        /// <returns>SqlServerOptions.</returns>
+        public new SqlServerOptions WithDomainEventsMaxRounds(int rounds)
+        {
+            base.WithDomainEventsMaxRounds(rounds);
 
             return this;
         }

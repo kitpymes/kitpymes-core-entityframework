@@ -59,7 +59,7 @@ namespace Kitpymes.Core.EntityFramework.Tests.Sqlite
             unitOfWork.OpenTransaction();
             context.Add(new StaticEntity { Name = "uno" });
 
-            Assert.AreEqual(0, Posts(() => unitOfWork.SaveAsync(useChangeTracker: false)), $"Vuelve al contexto tras {step}.");
+            Assert.AreEqual(0, Posts(() => unitOfWork.SaveAsync()), $"Vuelve al contexto tras {step}.");
         }
 
         [TestMethod]
@@ -80,7 +80,7 @@ namespace Kitpymes.Core.EntityFramework.Tests.Sqlite
             var unitOfWork = new SqliteUnitOfWork(context);
             unitOfWork.OpenTransaction();
 
-            Assert.AreEqual(0, Posts(() => IgnoreUpdateException(unitOfWork.SaveAsync(useChangeTracker: false))));
+            Assert.AreEqual(0, Posts(() => IgnoreUpdateException(unitOfWork.SaveAsync())));
         }
 
         // Ejecuta la acción con un contexto de sincronización propio y cuenta las veces que se vuelve a él.

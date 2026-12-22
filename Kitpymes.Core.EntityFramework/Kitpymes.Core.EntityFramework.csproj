@@ -6,22 +6,22 @@
   <ItemGroup>
     <PackageReference Include="Kitpymes.Core.Shared" Version="2.0.1" />
 
-    <PackageReference Include="Kitpymes.Core.Entities" Version="2.0.0" />
+    <PackageReference Include="Kitpymes.Core.Entities" Version="3.1.0" />
 
     <PackageReference Include="Kitpymes.Core.Repositories" Version="2.0.1" />
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="8.0.1" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" Version="8.0.1" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="8.0.1" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="8.0.1" />
-    <!-- Microsoft.EntityFrameworkCore.SqlServer 8.0.1 trae Microsoft.Data.SqlClient 5.1.1 y, con él, Azure.Identity 1.7.0 y
-         System.IdentityModel.Tokens.Jwt 6.24.0, con vulnerabilidades conocidas (GHSA-98g6-xh36-x2p7, GHSA-5mfx-4wcx-rv27,
-         GHSA-wvxc-855f-jvrv, GHSA-m5vv-6r4h-3vj9, GHSA-59j7-ghrg-fj52). Se fijan versiones corregidas: llegan también
-         a quien instala el paquete. -->
-    <PackageReference Include="Microsoft.Data.SqlClient" Version="5.2.2" />
+    <!-- Con tope: CascadeOnSaveStateManager usa una API interna de EF Core, que otra mayor puede cambiar. -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="[10.0.0,11.0.0)" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" Version="[10.0.0,11.0.0)" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="[10.0.0,11.0.0)" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="[10.0.0,11.0.0)" />
+    <!-- Microsoft.EntityFrameworkCore.SqlServer 10.0.0 trae, a través de Microsoft.Data.SqlClient 6.1.1, Azure.Identity
+         1.14.2 y System.Security.Cryptography.Pkcs 9.0.4, con vulnerabilidades conocidas. Se fijan versiones corregidas:
+         llegan también a quien instala el paquete. -->
     <PackageReference Include="Azure.Identity" Version="1.18.0" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.13" />
     <PackageReference Include="Remotion.Linq" Version="2.2.0" />
   </ItemGroup>
 

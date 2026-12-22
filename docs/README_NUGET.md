@@ -31,6 +31,10 @@ _CLI dotnet_
 dotnet add package Kitpymes.Core.EntityFramework
 ```
 
+## ⚠️ Al subir a la 3.0.0 
+
+Un contexto cuyas entidades levantan eventos de dominio tiene que sobrescribir `PublishDomainEventAsync`, y uno con entidades auditadas, `CurrentUserId`: si no, guardar lanza. El resto de cambios, con su antes y después, en las [notas de la versión](https://github.com/kitpymes/kitpymes-core-entityframework/blob/master/docs/RELEASE_NOTES.txt).
+
 ## 🛠️ Construido con 
 
 * [NET Core](https://dotnet.microsoft.com/download) - Framework de trabajo

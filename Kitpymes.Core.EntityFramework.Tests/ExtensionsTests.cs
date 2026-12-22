@@ -26,7 +26,10 @@ namespace Kitpymes.Core.EntityFramework.Tests
             using var context = db.NewContext();
             context.Add(new StaticEntity { Name = "para-el-registro" });
 
-            StringAssert.Contains(Consola(() => context.WithLogSaveChanges()), "para-el-registro");
+            var consola = Consola(() => context.WithLogSaveChanges());
+
+            StringAssert.Contains(consola, "Added");
+            Assert.IsFalse(consola.Contains("para-el-registro", StringComparison.Ordinal), "Vuelca los valores de las propiedades.");
         }
 
         [TestMethod]
@@ -107,18 +110,18 @@ namespace Kitpymes.Core.EntityFramework.Tests
         [TestMethod]
         public void Converters_ValorVacio_GuardaCadenaVacia()
         {
-            Assert.AreEqual(string.Empty, EntityFrameworkConverter.ToEmail<object>().ConvertToProvider(Email.Null));
-            Assert.AreEqual(string.Empty, EntityFrameworkConverter.ToName<object>().ConvertToProvider(Name.Null));
-            Assert.AreEqual(string.Empty, EntityFrameworkConverter.ToSubdomain<object>().ConvertToProvider(Subdomain.Null));
+            Assert.AreEqual(string.Empty, EntityFrameworkConverter.ToEmail().ConvertToProvider(Email.Null));
+            Assert.AreEqual(string.Empty, EntityFrameworkConverter.ToName().ConvertToProvider(Name.Null));
+            Assert.AreEqual(string.Empty, EntityFrameworkConverter.ToSubdomain().ConvertToProvider(Subdomain.Null));
         }
 
         [TestMethod]
         public void Converters_IdaYVuelta()
         {
-            Assert.AreEqual("ana@kitpymes.com", EntityFrameworkConverter.ToEmail<object>().ConvertToProvider(Email.Create("ana@kitpymes.com")));
-            Assert.AreEqual("ana@kitpymes.com", ((Email)EntityFrameworkConverter.ToEmail<object>().ConvertFromProvider("ana@kitpymes.com")!).Value);
-            Assert.AreEqual("Ana", ((Name)EntityFrameworkConverter.ToName<object>().ConvertFromProvider("Ana")!).Value);
-            Assert.AreEqual("demo", ((Subdomain)EntityFrameworkConverter.ToSubdomain<object>().ConvertFromProvider("demo")!).Value);
+            Assert.AreEqual("ana@kitpymes.com", EntityFrameworkConverter.ToEmail().ConvertToProvider(Email.Create("ana@kitpymes.com")));
+            Assert.AreEqual("ana@kitpymes.com", ((Email)EntityFrameworkConverter.ToEmail().ConvertFromProvider("ana@kitpymes.com")!).Value);
+            Assert.AreEqual("Ana", ((Name)EntityFrameworkConverter.ToName().ConvertFromProvider("Ana")!).Value);
+            Assert.AreEqual("demo", ((Subdomain)EntityFrameworkConverter.ToSubdomain().ConvertFromProvider("demo")!).Value);
         }
 
         [TestMethod]

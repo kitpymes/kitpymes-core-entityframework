@@ -5,7 +5,7 @@
   <ItemGroup>
     <PackageReference Include="Kitpymes.Core.Shared" Version="3.0.0" />
 
-    <PackageReference Include="Kitpymes.Core.Entities" Version="2.0.0" />
+    <PackageReference Include="Kitpymes.Core.Entities" Version="3.1.0" />
 
     <PackageReference Include="Kitpymes.Core.Repositories" Version="2.0.1" />
   </ItemGroup>
@@ -23,7 +23,7 @@
   <ItemGroup>
     <!-- Base de datos real para los tests de transacciones, filtros y propiedades de sombra (la de memoria no tiene
          transacciones ni restricciones). La misma versión de EF Core que la librería. -->
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="8.0.1" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.0" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.15" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
     <PackageReference Include="Moq" Version="4.20.70" />

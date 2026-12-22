@@ -100,7 +100,7 @@ public static class GlobalFiltersExtensions
             var entityBuilder = modelBuilder!.Entity(entity);
 
             // HasQueryFilter sustituye el filtro anterior: se combina con él para que convivan.
-            if (entityBuilder.Metadata.GetQueryFilter() is LambdaExpression previous)
+            if (entityBuilder.Metadata.GetDeclaredQueryFilters().FirstOrDefault(filter => filter.Key is null)?.Expression is { } previous)
             {
                 var previousBody = ReplacingExpressionVisitor.Replace(previous.Parameters.Single(), newParam, previous.Body);
 

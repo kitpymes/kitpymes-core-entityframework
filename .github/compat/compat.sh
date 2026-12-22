@@ -29,7 +29,8 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
 # 1. Los paquetes de este repo, los mismos ids que publica (PAQUETES de ci.yml), con una versión que sólo existe aquí:
-#    la de la rama con un cuarto número (3.0.0 -> 3.0.0.9999), mayor que la publicada y menor que la siguiente.
+#    la de la rama con un cuarto número (3.0.0 -> 3.0.0.9999), mayor que la publicada y menor que la siguiente. Una
+#    versión previa (3.0.0-preview.1) se prueba como la definitiva: la del ensamblado no lleva el sufijo.
 paquetes=$(grep -m1 -oP '^\s*PAQUETES:\s*\K[^#]*' "$raiz/.github/workflows/ci.yml" | xargs || true)
 [ -n "$paquetes" ] || falla "No encuentro PAQUETES en ci.yml."
 for id in $paquetes; do
@@ -40,8 +41,8 @@ primero=${paquetes%% *}
 proyecto=$(cd "$raiz" && git ls-files "*/$primero.csproj" "$primero.csproj" | head -1)
 [ -n "$proyecto" ] || falla "No encuentro el proyecto de $primero."
 base=$(cd "$raiz" && dotnet msbuild "$proyecto" -getProperty:Version -p:Configuration=Release -p:SolutionDir="$raiz/" | tail -1 | tr -d '\r')
-[[ "$base" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || falla "Versión de $primero no reconocida: '$base'."
-version="$base.9999"
+[[ "$base" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || falla "Versión de $primero no reconocida: '$base'."
+version="${base%%-*}.9999"
 
 mkdir -p "$tmp/local"
 while IFS= read -r p; do

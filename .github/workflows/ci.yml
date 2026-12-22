@@ -142,7 +142,7 @@ jobs:
   # En cada rama, tests de mutación con Stryker.NET: mide si los tests detectan fallos metidos
   # a propósito. Un mutante que sobrevive es un test que falta. La puntuación sale en el resumen.
   # Umbral (Sebastián, 05/12): el de mutacion-umbral.txt. Empieza en la nota de hoy redondeada hacia
-  # abajo, como mucho 80, y sólo puede subir. El fichero está fuera de .github para que un PR que lo
+  # abajo, y sólo puede subir. El fichero está fuera de .github para que un PR que lo
   # sube se fusione solo; la comprobación de que no baja está aquí, y esto sólo lo fusiona Sebastián.
   mutation:
     if: github.ref != 'refs/heads/master'
@@ -230,7 +230,7 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: Casos malos (Shared 3.0.0 con EntityFramework 2.3.0 y Security 2.7.0, y con Api 2.2.0 sola)
+      - name: Casos malos (Shared 3.0.0 con EntityFramework 2.3.0 y Security 2.7.0, con Api 2.2.0 sola, y Logger.Abstractions 3.0.0 con Api 2.3.0)
         run: bash .github/compat/test-compat.sh
 
       - name: Compatibilidad con las publicadas, al día y con las mínimas

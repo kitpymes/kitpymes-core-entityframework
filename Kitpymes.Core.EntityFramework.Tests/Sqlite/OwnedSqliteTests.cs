@@ -45,6 +45,24 @@ namespace Kitpymes.Core.EntityFramework.Tests.Sqlite
         }
 
         [TestMethod]
+        public void TiposPropiosCargadosYSinCambios_NiAuditoriaNiVersionNiInquilino()
+        {
+            using var db = new SaveDatabase();
+            db.Seed(SaveDatabase.FullAccount(), SaveDatabase.TenantB);
+            db.Execute("UPDATE Account SET RowVersion = 5");
+
+            using (var context = db.NewContext())
+            {
+                context.Set<Account>().Load();
+                context.Add(new Account("otra@kitpymes.com"));
+                context.SaveChanges();
+            }
+
+            Assert.AreEqual(1L, db.Scalar("SELECT COUNT(*) FROM Account WHERE RowVersion = 5 AND ModifiedDate IS NULL"));
+            Assert.AreEqual(2L, db.Scalar("SELECT COUNT(*) FROM Account"));
+        }
+
+        [TestMethod]
         [DynamicData(nameof(Cases))]
         public void SoloCambiaUnTipoPropio_DeOtroInquilino_Lanza(string caso)
         {

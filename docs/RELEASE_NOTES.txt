@@ -1,11 +1,11 @@
-# v.3.0.0-preview.1
-Versión previa de la 3.0.0, para probarla antes de la definitiva. Todo lo que se guarda pasa por un único camino, que la aplicación ajusta sobrescribiendo métodos y no los guardados. Es una versión mayor: cambia comportamiento y quita API.
+# v.3.0.0
+Todo lo que se guarda pasa por un único camino, que la aplicación ajusta sobrescribiendo métodos y no los guardados. Es una versión mayor: cambia comportamiento y quita API.
 
 Qué puede romper al subir, por orden de riesgo. Lo marcado con (!) no lo dice el compilador:
 - (!) Eventos de dominio: el contexto los publica con PublishDomainEventAsync, que por defecto lanza. Quien los ignoraba tiene que sobrescribirla con Task.CompletedTask. Con un guardado síncrono, ClearDomainEvents() en la entidad antes de guardar: el síncrono no los publica y lanza si hay alguno.
 - (!) SaveChanges del contexto pasa ahora por el borrado lógico y la auditoría (antes, sólo Save de la unidad de trabajo o WithChangeTracker).
   Antes: context.Remove(cliente); context.SaveChanges() borraba la fila aunque fuera IDelete.
-  Después: la marca como borrada. Para borrarla de verdad, ExecuteDelete.
+  Después: la marca como borrada. Para borrarla de verdad, ExecuteDelete; la base se lleva entonces en cascada sus dependientes, también los de borrado lógico, sin marcarlos.
 - (!) Ese mismo guardado del contexto firma la auditoría: con entidades auditadas y sin CurrentUserId ni SaveOptions.UserId, lanza InvalidOperationException. Antes no firmaba nada. El usuario es del mismo tipo que la columna.
 - (!) Remove borra de verdad lo que no es IDelete ni IAuditedDeletion. Antes, por el ChangeTracker, no lo borraba ni avisaba. IActive no es una marca de borrado: inactiva no es borrada.
 - (!) La cascada se hace al guardar y no en Remove (CascadeTiming.OnSaveChanges): hasta entonces, los dependientes cargados siguen como estaban. Un dependiente de borrado lógico se marca con su principal sólo si está cargado.
@@ -17,15 +17,23 @@ Qué puede romper al subir, por orden de riesgo. Lo marcado con (!) no lo dice e
   Después: cargar con AsTracking() y modificar, o context.Entry(cliente).Property("RowVersion").OriginalValue = versionDelCliente.
 - (!) Inquilino: con WithTenantShadowProperty, guardar algo de otro inquilino lanza, también al modificar y al borrar; antes, al añadir se cambiaba en silencio por el de la sesión. Sobrescribir CurrentTenantId, del mismo tipo que la columna. Para escribir en otro (dar de alta un inquilino, sembrar), SaveOptions.ForTenants(id) en ese guardado. El inquilino de una entidad guardada no se puede cambiar, y una fila sin inquilino no se puede cambiar ni borrar por el contexto. TenantId es además token de concurrencia, sin migración: con un inquilino puesto a mano que no es el de la fila, DbUpdateConcurrencyException.
 - (!) Una entidad de borrado lógico no puede colgar en cascada de una que se borra de verdad: al construir el modelo lanza. La base borraba en cascada, sin marcarlas, las filas que dependían de ella, fueran del inquilino que fueran. Configurar esa clave con OnDelete(DeleteBehavior.Restrict); cambia la clave en la base, así que pide migración.
+  Ojo: esto sólo protege a las de borrado lógico. Las demás que cuelguen en cascada de una que se borra de verdad se borran con ella: las cargadas pasan por las comprobaciones, pero las no cargadas las borra la base sin que nada lo avise, sean del inquilino que sean. Si no debe pasar (borrar un plan se llevaría las suscripciones de todos), configurar también esa clave con OnDelete(DeleteBehavior.Restrict).
 - (!) Borrar la base al arrancar exige WithAllowDelete() desde código, también en Development, y WithAllowDeleteOutsideDevelopment() fuera. "Delete": true en appsettings, sin el permiso, no arranca.
   Antes: services.LoadDatabase<AppDbContext>() con "Delete": true.
   Después: services.LoadDatabase<AppDbContext>(options => options.WithAllowDelete()).
+  Con varios contextos, el permiso hace falta en cada uno que tenga Delete, también si le llega de una configuración común; no basta con el primero.
 - (!) Crear o migrar la base al arrancar, por cualquier camino, sólo en Development salvo WithAllowCreateOrMigrateOutsideDevelopment().
 - (!) El pool de contextos lanza al crear el contexto.
 - IEntityFrameworkDbContext e IEntityFrameworkUnitOfWork tienen métodos nuevos: quien las implemente (también en dobles de prueba) tiene que añadirlos.
 - Fuera: WithChangeTracker y WithTenantChangeTracker (lo hace cada guardado), ChangeTrackerUserId de la unidad de trabajo (ahora, CurrentUserId del contexto) y Save(bool) y SaveAsync(bool) (ahora, Save() y SaveAsync(cancellationToken)). Ojo: en el contexto, SaveChangesAsync(false) compila y es el acceptAllChangesOnSuccess de EF Core.
 - La unidad de trabajo pide un EntityFrameworkDbContext. ToEmail, ToName y ToSubdomain ya no son genéricos.
 - EF Core 10 (antes, 8.0.1 o posterior), con tope en la 11, y Entities 3.1.0 o posterior (antes, 2.0.0; ver sus notas). Shared, 2.0.1 o posterior, como antes.
+
+Vulnerabilidades: ya no llega Microsoft.Extensions.Caching.Memory 8.0.0 (GHSA-qj66-m88j-hmgj, alta), y System.Security.Cryptography.Pkcs queda fijado en la 10.0.13. Quien siga en la 2.x, que suba a la 2.3.1 y añada a su proyecto la línea de su caso (nunca las dos: el restore falla con NU1605):
+- Con EF Core 8, si no es una aplicación web (en ellas lo pone el framework):
+  <PackageReference Include="Microsoft.Extensions.Caching.Memory" Version="8.0.1" />
+- Con Microsoft.EntityFrameworkCore.SqlServer 10.0.0, que trae Pkcs 9.0.4 (GHSA-846f-f764-76mx, alta, y GHSA-2fmv-rv2c-59x7, moderada):
+  <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.13" />
 
 Correcciones:
 - Borrar (lógico) una entidad con dependientes de clave opcional cargados los dejaba sin dueño: EF les vaciaba la clave y se guardaba así.

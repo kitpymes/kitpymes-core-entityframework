@@ -3,8 +3,8 @@
 # día y con las dependencias mínimas, y comprueba con compat-check que ninguna DLL Kitpymes usa un tipo o un miembro
 # que no exista: lo que falte es un MissingMethodException o un TypeLoadException al ejecutar, que
 # compilar no ve (Shared 3.0.0 quitó ToIsNullOrAny y EntityFramework 2.3.0 y Security 2.7.0 dejaron de funcionar).
-# No ve cambios de comportamiento ni de valor de una constante, ni lo que dice la cabecera de compat-check.cs. Tampoco
-# que alguien suba sólo uno de los paquetes de una librería que publica varios: se suben juntos.
+# No ve cambios de comportamiento ni de valor de una constante, ni lo que dice la cabecera de compat-check.cs. Los
+# paquetes de las demás librerías los prueba uno a uno; los de este repo, siempre juntos: no ve que falle subir sólo uno.
 set -euo pipefail
 
 # Los 16 paquetes publicados, una librería por línea (los de una línea se publican y se suben juntos). Uno nuevo hay
@@ -128,16 +128,13 @@ for id in $paquetes; do
     "$id=[$version]" "Kitpymes.Core.Shared=*"
 done
 
-# 4. Quien usa otra de las librerías y sube la de este repo: cada una de las otras, al día y sola, con sus dependencias
-#    mínimas y los paquetes de la rama. Es lo que rompe una mayor de esta librería. (Shared, en el caso 3.)
-while IFS= read -r libreria; do
-  read -ra ids <<< "$libreria"
-  if es_propio "${ids[0]}"; then continue; fi
-  if [ "${ids[0]}" = Kitpymes.Core.Shared ]; then continue; fi
-  refs=()
-  for id in "${ids[@]}"; do refs+=("$id=*"); done
-  caso "otras-${ids[0]}" "$libreria, publicada, con sus dependencias mínimas y las de esta rama" "$libreria $paquetes" "${refs[@]}" "${propios[@]}"
-done <<< "$LIBRERIAS"
+# 4. Quien usa un paquete de los demás y sube los de este repo: cada uno de los otros, al día y solo, con sus
+#    dependencias mínimas y los paquetes de la rama. Es lo que rompe una mayor de esta librería. Paquete a paquete y no
+#    por librería: quien sube sólo Logger.Abstractions también tiene que funcionar. (Shared, en el caso 3.)
+for id in $TODOS; do
+  if es_propio "$id" || [ "$id" = Kitpymes.Core.Shared ]; then continue; fi
+  caso "otras-$id" "$id, publicada, con sus dependencias mínimas y las de esta rama" "$id $paquetes" "$id=*" "${propios[@]}"
+done
 
 [ "$fallidos" -eq 0 ] || falla "$fallidos casos usan algo que no existe (arriba, cuáles): MissingMethodException o TypeLoadException al ejecutar."
 echo "Compatibles: los paquetes de esta rama ($paquetes $version), con todas al día y con las dependencias mínimas."

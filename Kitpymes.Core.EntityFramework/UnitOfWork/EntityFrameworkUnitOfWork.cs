@@ -9,6 +9,7 @@ namespace Kitpymes.Core.EntityFramework;
 
 using System;
 using System.Data;
+using System.Threading;
 using System.Threading.Tasks;
 using Kitpymes.Core.Shared.Extensions;
 using Microsoft.EntityFrameworkCore;
@@ -16,7 +17,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 
 /// <inheritdoc/>
 public abstract class EntityFrameworkUnitOfWork<TDbContext> : IEntityFrameworkUnitOfWork
-    where TDbContext : DbContext
+    where TDbContext : EntityFrameworkDbContext
 {
     /// <summary>
     /// Inicializa una nueva instancia de la clase <see cref="EntityFrameworkUnitOfWork{TDbContext}"/>.
@@ -28,13 +29,6 @@ public abstract class EntityFrameworkUnitOfWork<TDbContext> : IEntityFrameworkUn
     /// <inheritdoc/>
     public IDbContextTransaction Transaction { get; private set; } = null!;
 
-    /// <summary>
-    /// Obtiene el usuario que firma la auditoría cuando <c>Save</c> pasa por el <c>ChangeTracker</c>
-    /// (<c>useChangeTracker</c> a true). Por defecto, ninguno: con entidades auditadas hay que sobrescribirlo,
-    /// o <c>Save</c> lanza <c>SharedException</c> porque falta el usuario.
-    /// </summary>
-    protected virtual object? ChangeTrackerUserId => null;
-
     private TDbContext Context { get; }
 
     #region Transaction
@@ -45,6 +39,7 @@ public abstract class EntityFrameworkUnitOfWork<TDbContext> : IEntityFrameworkUn
         Transaction?.Dispose();
 
         Transaction = Context.Database.BeginTransaction(isolationLevel);
+        Context.UnitOfWorkTransaction = Transaction;
     }
 
     /// <inheritdoc/>
@@ -56,6 +51,7 @@ public abstract class EntityFrameworkUnitOfWork<TDbContext> : IEntityFrameworkUn
         }
 
         Transaction = await Context.Database.BeginTransactionAsync(isolationLevel).ConfigureAwait(false);
+        Context.UnitOfWorkTransaction = Transaction;
     }
 
     #endregion Transaction
@@ -63,18 +59,20 @@ public abstract class EntityFrameworkUnitOfWork<TDbContext> : IEntityFrameworkUn
     #region Save
 
     /// <inheritdoc/>
-    public virtual void Save(bool useChangeTracker = true)
+    public virtual void Save() => Save(SaveOptions.Default);
+
+    /// <inheritdoc/>
+    public virtual void Save(SaveOptions options)
     {
         try
         {
-            // Antes, WithChangeTracker(useChangeTracker) caía en WithChangeTracker<bool>(userId: useChangeTracker):
-            // corría siempre y con el bool como usuario.
-            Context.WithChangeTracker(ChangeTrackerUserId, useChangeTracker).SaveChanges();
+            Context.SaveChanges(options);
 
             // Una transacción confirmada se libera: el siguiente Save, sin OpenTransaction, no la vuelve a confirmar.
             if (Transaction is not null)
             {
                 Transaction.Commit();
+                Context.ConfirmUnitOfWorkTransaction();
 
                 var confirmada = Transaction;
                 Transaction = null!;
@@ -90,16 +88,20 @@ public abstract class EntityFrameworkUnitOfWork<TDbContext> : IEntityFrameworkUn
     }
 
     /// <inheritdoc/>
-    public virtual async Task SaveAsync(bool useChangeTracker = true)
+    public virtual Task SaveAsync(CancellationToken cancellationToken = default) => SaveAsync(SaveOptions.Default, cancellationToken);
+
+    /// <inheritdoc/>
+    public virtual async Task SaveAsync(SaveOptions options, CancellationToken cancellationToken)
     {
         try
         {
-            await Context.WithChangeTracker(ChangeTrackerUserId, useChangeTracker).SaveChangesAsync().ConfigureAwait(false);
+            await Context.SaveChangesAsync(options, cancellationToken).ConfigureAwait(false);
 
             // Una transacción confirmada se libera: el siguiente Save, sin OpenTransaction, no la vuelve a confirmar.
             if (Transaction is not null)
             {
-                await Transaction.CommitAsync().ConfigureAwait(false);
+                await Transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+                Context.ConfirmUnitOfWorkTransaction();
 
                 var confirmada = Transaction;
                 Transaction = null!;
@@ -165,6 +167,7 @@ public abstract class EntityFrameworkUnitOfWork<TDbContext> : IEntityFrameworkUn
         finally
         {
             Transaction = null!;
+            Context.UnitOfWorkTransaction = null;
         }
     }
 
@@ -190,6 +193,7 @@ public abstract class EntityFrameworkUnitOfWork<TDbContext> : IEntityFrameworkUn
         finally
         {
             Transaction = null!;
+            Context.UnitOfWorkTransaction = null;
         }
     }
 

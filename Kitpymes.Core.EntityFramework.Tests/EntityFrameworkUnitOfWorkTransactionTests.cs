@@ -26,7 +26,7 @@ namespace Kitpymes.Core.EntityFramework.Tests
 
             unitOfWork.OpenTransaction();
             context.Set<FakeEntity>().Add(NuevaEntidad(1));
-            unitOfWork.Save(useChangeTracker: false);
+            unitOfWork.Save();
 
             Assert.IsNull(unitOfWork.Transaction, "Save deja la transacción ya confirmada en Transaction.");
             Assert.AreEqual(1, context.Set<FakeEntity>().Count(), "Save no ha guardado la entidad.");
@@ -40,7 +40,7 @@ namespace Kitpymes.Core.EntityFramework.Tests
 
             await unitOfWork.OpenTransactionAsync().ConfigureAwait(false);
             context.Set<FakeEntity>().Add(NuevaEntidad(1));
-            await unitOfWork.SaveAsync(useChangeTracker: false).ConfigureAwait(false);
+            await unitOfWork.SaveAsync().ConfigureAwait(false);
 
             Assert.IsNull(unitOfWork.Transaction, "SaveAsync deja la transacción ya confirmada en Transaction.");
             Assert.AreEqual(1, await context.Set<FakeEntity>().CountAsync().ConfigureAwait(false), "SaveAsync no ha guardado la entidad.");
@@ -54,10 +54,10 @@ namespace Kitpymes.Core.EntityFramework.Tests
 
             await unitOfWork.OpenTransactionAsync().ConfigureAwait(false);
             context.Set<FakeEntity>().Add(NuevaEntidad(1));
-            await unitOfWork.SaveAsync(useChangeTracker: false).ConfigureAwait(false);
+            await unitOfWork.SaveAsync().ConfigureAwait(false);
 
             context.Set<FakeEntity>().Add(NuevaEntidad(2));
-            unitOfWork.Save(useChangeTracker: false);
+            unitOfWork.Save();
 
             Assert.IsNull(unitOfWork.Transaction, "Tras el segundo Save queda una transacción en Transaction.");
             Assert.AreEqual(2, await context.Set<FakeEntity>().CountAsync().ConfigureAwait(false), "No se han guardado las dos entidades.");
@@ -71,7 +71,7 @@ namespace Kitpymes.Core.EntityFramework.Tests
             var unitOfWork = new FakeUnitOfWork(context);
 
             context.Set<FakeEntity>().Add(NuevaEntidad(1));
-            unitOfWork.Save(useChangeTracker: false);
+            unitOfWork.Save();
 
             Assert.IsNull(unitOfWork.Transaction, "Save sin OpenTransaction deja una transacción en Transaction.");
             Assert.AreEqual(1, context.Set<FakeEntity>().Count(), "Save no ha guardado la entidad.");

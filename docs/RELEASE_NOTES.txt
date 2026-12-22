@@ -1,3 +1,46 @@
+# v.3.0.0-preview.1
+Versión previa de la 3.0.0, para probarla antes de la definitiva. Todo lo que se guarda pasa por un único camino, que la aplicación ajusta sobrescribiendo métodos y no los guardados. Es una versión mayor: cambia comportamiento y quita API.
+
+Qué puede romper al subir, por orden de riesgo. Lo marcado con (!) no lo dice el compilador:
+- (!) Eventos de dominio: el contexto los publica con PublishDomainEventAsync, que por defecto lanza. Quien los ignoraba tiene que sobrescribirla con Task.CompletedTask. Con un guardado síncrono, ClearDomainEvents() en la entidad antes de guardar: el síncrono no los publica y lanza si hay alguno.
+- (!) SaveChanges del contexto pasa ahora por el borrado lógico y la auditoría (antes, sólo Save de la unidad de trabajo o WithChangeTracker).
+  Antes: context.Remove(cliente); context.SaveChanges() borraba la fila aunque fuera IDelete.
+  Después: la marca como borrada. Para borrarla de verdad, ExecuteDelete.
+- (!) Ese mismo guardado del contexto firma la auditoría: con entidades auditadas y sin CurrentUserId ni SaveOptions.UserId, lanza InvalidOperationException. Antes no firmaba nada. El usuario es del mismo tipo que la columna.
+- (!) Remove borra de verdad lo que no es IDelete ni IAuditedDeletion. Antes, por el ChangeTracker, no lo borraba ni avisaba. IActive no es una marca de borrado: inactiva no es borrada.
+- (!) La cascada se hace al guardar y no en Remove (CascadeTiming.OnSaveChanges): hasta entonces, los dependientes cargados siguen como estaban. Un dependiente de borrado lógico se marca con su principal sólo si está cargado.
+- (!) Con OnDelete(DeleteBehavior.Restrict) y los dependientes cargados, borrar el principal lanza al guardar (InvalidOperationException) y no en Remove; sin cargar, DbUpdateException de la base.
+- (!) UseInternalServiceProvider no se admite: EF Core lanza en el primer uso, porque la librería sustituye un servicio suyo.
+- (!) Quien sobrescribe OnConfiguring o ConfigureConventions en su contexto tiene que llamar a base: sin lo primero, guardar lanza; sin lo segundo, se pierden las comprobaciones del modelo.
+- (!) RowVersion es token de concurrencia. Una entidad IRowVersion guardada con una versión que ya no es la de la base lanza DbUpdateConcurrencyException. No necesita migración.
+  Antes: context.Update(clienteDesconectado); context.SaveChanges() pisaba lo de otro usuario.
+  Después: cargar con AsTracking() y modificar, o context.Entry(cliente).Property("RowVersion").OriginalValue = versionDelCliente.
+- (!) Inquilino: con WithTenantShadowProperty, guardar algo de otro inquilino lanza, también al modificar y al borrar; antes, al añadir se cambiaba en silencio por el de la sesión. Sobrescribir CurrentTenantId, del mismo tipo que la columna. Para escribir en otro (dar de alta un inquilino, sembrar), SaveOptions.ForTenants(id) en ese guardado. El inquilino de una entidad guardada no se puede cambiar, y una fila sin inquilino no se puede cambiar ni borrar por el contexto. TenantId es además token de concurrencia, sin migración: con un inquilino puesto a mano que no es el de la fila, DbUpdateConcurrencyException.
+- (!) Una entidad de borrado lógico no puede colgar en cascada de una que se borra de verdad: al construir el modelo lanza. La base borraba en cascada, sin marcarlas, las filas que dependían de ella, fueran del inquilino que fueran. Configurar esa clave con OnDelete(DeleteBehavior.Restrict); cambia la clave en la base, así que pide migración.
+- (!) Borrar la base al arrancar exige WithAllowDelete() desde código, también en Development, y WithAllowDeleteOutsideDevelopment() fuera. "Delete": true en appsettings, sin el permiso, no arranca.
+  Antes: services.LoadDatabase<AppDbContext>() con "Delete": true.
+  Después: services.LoadDatabase<AppDbContext>(options => options.WithAllowDelete()).
+- (!) Crear o migrar la base al arrancar, por cualquier camino, sólo en Development salvo WithAllowCreateOrMigrateOutsideDevelopment().
+- (!) El pool de contextos lanza al crear el contexto.
+- IEntityFrameworkDbContext e IEntityFrameworkUnitOfWork tienen métodos nuevos: quien las implemente (también en dobles de prueba) tiene que añadirlos.
+- Fuera: WithChangeTracker y WithTenantChangeTracker (lo hace cada guardado), ChangeTrackerUserId de la unidad de trabajo (ahora, CurrentUserId del contexto) y Save(bool) y SaveAsync(bool) (ahora, Save() y SaveAsync(cancellationToken)). Ojo: en el contexto, SaveChangesAsync(false) compila y es el acceptAllChangesOnSuccess de EF Core.
+- La unidad de trabajo pide un EntityFrameworkDbContext. ToEmail, ToName y ToSubdomain ya no son genéricos.
+- EF Core 10 (antes, 8.0.1 o posterior), con tope en la 11, y Entities 3.1.0 o posterior (antes, 2.0.0; ver sus notas). Shared, 2.0.1 o posterior, como antes.
+
+Correcciones:
+- Borrar (lógico) una entidad con dependientes de clave opcional cargados los dejaba sin dueño: EF les vaciaba la clave y se guardaba así.
+- El borrado lógico vaciaba los tipos propios (OwnsOne, OwnsMany) y borraba los dependientes cargados. Se conservan, con lo que se les hubiera cambiado; lo que quita la aplicación, se quita.
+- Cambiar sólo un tipo propio no actualizaba la auditoría ni la versión de su dueño, ni comprobaba nada.
+- Una entidad IStatic cargada sin seguimiento se podía borrar: ahora se lee de la base antes de borrarla (una consulta por cada entidad IStatic borrada).
+- LoadContext con dos contextos en la misma base: el segundo borraba lo del primero y no creaba sus tablas. Si el borrado lo pide el segundo, lanza. Si los dos tienen una tabla en común, una de las dos configuraciones tiene que excluirla (ExcludeFromMigrations): si no, falla al crearla. Si el primero migra y el segundo pide crear, lanza: sus tablas no se crearían.
+- Los valores de los parámetros (contraseñas cifradas, correos) ya no salen en el registro fuera de Development ni con la base en memoria, y WithLogSaveChanges escribe las entidades que cambian, su estado y sus claves, sin el resto de sus valores.
+- ToEmail, ToName y ToSubdomain leen lo guardado sin validarlo: una fila con una regla anterior impedía leer.
+
+Nuevo:
+- En el contexto: OnSavingAsync, PublishDomainEventAsync, TranslateException, CurrentUserId, CurrentTenantId, TenantIdOf e IsActiveOnCreate, y SaveOptions en todos los guardados.
+- LoadDatabase admite opciones por contexto: WithMigrationsHistory (tabla y esquema del historial de migraciones), WithDomainEventsMaxRounds y los permisos.
+- EntityFrameworkConverter.ToValueObject<TValueObject, TValue>() para los objetos de valor de la aplicación.
+
 # v.2.3.1
 Corrección: funciona con Kitpymes.Core.Shared 3.0.0.
 - Con Shared 3.0.0, la 2.3.0 compilaba pero fallaba al crear el modelo con MissingMethodException (VerifyExtensions.ToIsNullOrAny): llamaba a un método que Shared marcó obsoleto en la 2.1.0 (KPY0001) y quitó en la 3.0.0. WithFilter (y WithActiveFilter y WithDeleteFilter), WithShadowProperties y WithTenantShadowProperty ya no lo usan; hacen lo mismo que antes.

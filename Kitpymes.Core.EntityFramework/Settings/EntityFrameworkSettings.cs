@@ -136,33 +136,47 @@ public class EntityFrameworkSettings
     }
 
     /// <summary>
-    /// Obtiene un valor que indica si un <c>WithDelete</c> de <c>SqlServerOptions</c> puede borrar la base al arrancar
-    /// fuera del entorno Development. Por defecto, no: lanza. Se activa desde código, con
-    /// <c>SqlServerOptions.WithAllowDeleteOutsideDevelopment</c>; el enlace de la configuración por defecto no lo toca.
+    /// Obtiene un valor que indica si se puede borrar la base al arrancar en el entorno Development. Por defecto, no:
+    /// lanza. Se activa sólo desde código, con <c>WithAllowDelete</c>.
+    /// </summary>
+    [JsonIgnore]
+    public bool AllowDelete { get; internal set; }
+
+    /// <summary>
+    /// Obtiene un valor que indica si se puede borrar la base al arrancar en cualquier entorno. Por defecto, no: lanza. Se
+    /// activa sólo desde código, con <c>WithAllowDeleteOutsideDevelopment</c>.
     /// </summary>
     [JsonIgnore]
     public bool AllowDeleteOutsideDevelopment { get; internal set; }
 
     /// <summary>
-    /// Obtiene un valor que indica si un <c>WithCreate</c> o <c>WithMigrate</c> de <c>SqlServerOptions</c> puede cambiar
-    /// la base al arrancar fuera del entorno Development. Por defecto, no: lanza. Se activa desde código, con
-    /// <c>SqlServerOptions.WithAllowCreateOrMigrateOutsideDevelopment</c>; el enlace de la configuración por defecto no
-    /// lo toca.
+    /// Obtiene un valor que indica si se puede crear o migrar la base al arrancar fuera del entorno Development. Por
+    /// defecto, no: lanza. Se activa sólo desde código, con <c>WithAllowCreateOrMigrateOutsideDevelopment</c>.
     /// </summary>
     [JsonIgnore]
     public bool AllowCreateOrMigrateOutsideDevelopment { get; internal set; }
+
+    /// <summary>
+    /// Obtiene la tabla del historial de migraciones de este contexto, o <c>null</c> para la de EF Core.
+    /// </summary>
+    [JsonIgnore]
+    public string? MigrationsHistoryTable { get; internal set; }
+
+    /// <summary>
+    /// Obtiene el esquema de la tabla del historial de migraciones de este contexto.
+    /// </summary>
+    [JsonIgnore]
+    public string? MigrationsHistorySchema { get; internal set; }
+
+    /// <summary>
+    /// Obtiene las vueltas que puede dar un guardado publicando eventos que levantan otros eventos.
+    /// </summary>
+    [JsonIgnore]
+    public int DomainEventsMaxRounds { get; internal set; } = ContextOptionsExtension.DefaultDomainEventsMaxRounds;
 
     /// <summary>
     /// Obtiene o establece un valor de la configuración del contexto.
     /// </summary>
     [JsonIgnore]
     public Action<DbContextOptionsBuilder>? DbContextOptions { get; set; }
-
-    // Si Delete, Create o Migrate, o LogErrors, los puso un With de SqlServerOptions, que hasta la 2.2.0 no hacía nada:
-    // sólo esos se protegen fuera de Development. Lo que llega por appsettings o se asigna a mano sigue como en la 2.2.0.
-    internal bool DeleteFromSqlServerOptions { get; set; }
-
-    internal bool CreateOrMigrateFromSqlServerOptions { get; set; }
-
-    internal bool LogErrorsFromSqlServerOptions { get; set; }
 }

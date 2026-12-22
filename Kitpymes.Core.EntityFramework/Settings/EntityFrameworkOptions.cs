@@ -74,8 +74,6 @@ namespace Kitpymes.Core.EntityFramework
                 EntityFrameworkSettings.Migrate = false;
             }
 
-            MarkFromSqlServerOptions(createOrMigrate: enabled);
-
             return this;
         }
 
@@ -96,8 +94,6 @@ namespace Kitpymes.Core.EntityFramework
                 EntityFrameworkSettings.Create = false;
             }
 
-            MarkFromSqlServerOptions(createOrMigrate: enabled);
-
             return this;
         }
 
@@ -109,8 +105,6 @@ namespace Kitpymes.Core.EntityFramework
         public virtual EntityFrameworkOptions WithDelete(bool enabled = true)
         {
             EntityFrameworkSettings.Delete = enabled;
-
-            MarkFromSqlServerOptions(delete: enabled);
 
             return this;
         }
@@ -124,20 +118,75 @@ namespace Kitpymes.Core.EntityFramework
         {
             EntityFrameworkSettings.LogErrors = enabled;
 
-            MarkFromSqlServerOptions(logErrors: enabled);
+            return this;
+        }
+
+        /// <summary>
+        /// Permite borrar la base al arrancar (<c>WithDelete</c>, o <c>Delete</c> en la configuración) en el entorno
+        /// Development. Sin esto, borrar lanza en cualquier entorno: borra los datos en cada arranque.
+        /// </summary>
+        /// <param name="enabled">Si se permite o no.</param>
+        /// <returns>EntityFrameworkOptions.</returns>
+        public EntityFrameworkOptions WithAllowDelete(bool enabled = true)
+        {
+            EntityFrameworkSettings.AllowDelete = enabled;
 
             return this;
         }
 
-        // Hasta la 2.2.0, estos With no llegaban a la configuración de SqlServerOptions: se marcan para protegerlos.
-        private void MarkFromSqlServerOptions(bool delete = false, bool createOrMigrate = false, bool logErrors = false)
+        /// <summary>
+        /// Permite borrar la base al arrancar en cualquier entorno, también en producción. Peligroso: borra los datos en
+        /// cada arranque.
+        /// </summary>
+        /// <param name="enabled">Si se permite o no.</param>
+        /// <returns>EntityFrameworkOptions.</returns>
+        public EntityFrameworkOptions WithAllowDeleteOutsideDevelopment(bool enabled = true)
         {
-            if (EntityFrameworkSettings is SqlServerSettings)
-            {
-                EntityFrameworkSettings.DeleteFromSqlServerOptions |= delete;
-                EntityFrameworkSettings.CreateOrMigrateFromSqlServerOptions |= createOrMigrate;
-                EntityFrameworkSettings.LogErrorsFromSqlServerOptions |= logErrors;
-            }
+            EntityFrameworkSettings.AllowDeleteOutsideDevelopment = enabled;
+
+            return this;
+        }
+
+        /// <summary>
+        /// Permite crear o migrar la base al arrancar fuera del entorno Development. Sin esto, fuera de Development crear o
+        /// migrar lanza.
+        /// </summary>
+        /// <param name="enabled">Si se permite o no.</param>
+        /// <returns>EntityFrameworkOptions.</returns>
+        public EntityFrameworkOptions WithAllowCreateOrMigrateOutsideDevelopment(bool enabled = true)
+        {
+            EntityFrameworkSettings.AllowCreateOrMigrateOutsideDevelopment = enabled;
+
+            return this;
+        }
+
+        /// <summary>
+        /// Pone la tabla del historial de migraciones de este contexto: con varios contextos en la misma base, cada uno
+        /// necesita la suya. No vale para las factorías de diseño, que construyen sus opciones a mano.
+        /// </summary>
+        /// <param name="table">Nombre de la tabla.</param>
+        /// <param name="schema">Esquema de la tabla.</param>
+        /// <returns>EntityFrameworkOptions.</returns>
+        public EntityFrameworkOptions WithMigrationsHistory(string table, string? schema = null)
+        {
+            EntityFrameworkSettings.MigrationsHistoryTable = table.ToThrowIfNullOrEmpty(nameof(table));
+            EntityFrameworkSettings.MigrationsHistorySchema = schema;
+
+            return this;
+        }
+
+        /// <summary>
+        /// Pone el tope de vueltas de un guardado cuyos eventos de dominio levantan otros eventos (por defecto, 10).
+        /// </summary>
+        /// <param name="rounds">Las vueltas, al menos una.</param>
+        /// <returns>EntityFrameworkOptions.</returns>
+        public EntityFrameworkOptions WithDomainEventsMaxRounds(int rounds)
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(rounds, 1);
+
+            EntityFrameworkSettings.DomainEventsMaxRounds = rounds;
+
+            return this;
         }
     }
 }

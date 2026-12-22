@@ -23,7 +23,7 @@ namespace Kitpymes.Core.EntityFramework.Tests.Sqlite
                 context.Add(new StaticEntity { Name = "uno" });
                 context.SaveChanges();
                 context.Add(new StaticEntity { Name = "dos" });
-                unitOfWork.Save(useChangeTracker: false);
+                unitOfWork.Save();
 
                 Assert.IsNull(unitOfWork.Transaction);
                 Assert.IsNull(context.Database.CurrentTransaction, "La transacción confirmada sigue abierta en el contexto.");
@@ -44,7 +44,7 @@ namespace Kitpymes.Core.EntityFramework.Tests.Sqlite
                 context.Add(new StaticEntity { Name = "uno" });
                 await context.SaveChangesAsync();
                 context.Add(new StaticEntity { Name = "dos" });
-                await unitOfWork.SaveAsync(useChangeTracker: false);
+                await unitOfWork.SaveAsync();
 
                 Assert.IsNull(unitOfWork.Transaction);
                 Assert.IsNull(context.Database.CurrentTransaction, "La transacción confirmada sigue abierta en el contexto.");
@@ -67,7 +67,7 @@ namespace Kitpymes.Core.EntityFramework.Tests.Sqlite
                 context.SaveChanges();
                 context.Add(new StaticEntity { Name = "repetido" });
 
-                Assert.ThrowsExactly<DbUpdateException>(() => unitOfWork.Save(useChangeTracker: false));
+                Assert.ThrowsExactly<DbUpdateException>(() => unitOfWork.Save());
 
                 Assert.IsNull(unitOfWork.Transaction);
                 Assert.IsNull(context.Database.CurrentTransaction);
@@ -90,7 +90,7 @@ namespace Kitpymes.Core.EntityFramework.Tests.Sqlite
                 await context.SaveChangesAsync();
                 context.Add(new StaticEntity { Name = "repetido" });
 
-                await Assert.ThrowsExactlyAsync<DbUpdateException>(() => unitOfWork.SaveAsync(useChangeTracker: false));
+                await Assert.ThrowsExactlyAsync<DbUpdateException>(() => unitOfWork.SaveAsync());
 
                 Assert.IsNull(unitOfWork.Transaction);
                 Assert.IsNull(context.Database.CurrentTransaction);
@@ -115,7 +115,7 @@ namespace Kitpymes.Core.EntityFramework.Tests.Sqlite
                 context.ChangeTracker.Clear();
                 unitOfWork.OpenTransaction();
                 context.Add(new StaticEntity { Name = "de la segunda" });
-                unitOfWork.Save(useChangeTracker: false);
+                unitOfWork.Save();
             }
 
             using var other = db.NewContext();
@@ -137,7 +137,7 @@ namespace Kitpymes.Core.EntityFramework.Tests.Sqlite
                 context.ChangeTracker.Clear();
                 await unitOfWork.OpenTransactionAsync();
                 context.Add(new StaticEntity { Name = "de la segunda" });
-                await unitOfWork.SaveAsync(useChangeTracker: false);
+                await unitOfWork.SaveAsync();
             }
 
             await using var other = db.NewContext();
@@ -153,7 +153,7 @@ namespace Kitpymes.Core.EntityFramework.Tests.Sqlite
             var unitOfWork = new SqliteUnitOfWork(context);
             context.Add(new StaticEntity { Name = "repetido" });
 
-            Assert.ThrowsExactly<DbUpdateException>(() => unitOfWork.Save(useChangeTracker: false));
+            Assert.ThrowsExactly<DbUpdateException>(() => unitOfWork.Save());
 
             Assert.IsNull(unitOfWork.Transaction);
             Assert.IsNull(context.Database.CurrentTransaction);
@@ -172,7 +172,7 @@ namespace Kitpymes.Core.EntityFramework.Tests.Sqlite
                 var unitOfWork = new SqliteUnitOfWork(context);
                 unitOfWork.OpenTransaction();
                 context.Add(new StaticEntity { Name = "dos" });
-                unitOfWork.Save(useChangeTracker: false);
+                unitOfWork.Save();
             }
 
             using var other = db.NewContext();
@@ -191,7 +191,7 @@ namespace Kitpymes.Core.EntityFramework.Tests.Sqlite
                 var unitOfWork = new SqliteUnitOfWork(context);
                 await unitOfWork.OpenTransactionAsync();
                 context.Add(new StaticEntity { Name = "dos" });
-                await unitOfWork.SaveAsync(useChangeTracker: false);
+                await unitOfWork.SaveAsync();
             }
 
             await using var other = db.NewContext();

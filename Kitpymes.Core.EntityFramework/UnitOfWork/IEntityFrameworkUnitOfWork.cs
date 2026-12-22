@@ -8,6 +8,7 @@
 namespace Kitpymes.Core.EntityFramework
 {
     using System.Data;
+    using System.Threading;
     using System.Threading.Tasks;
     using Microsoft.EntityFrameworkCore.Storage;
 
@@ -38,16 +39,29 @@ namespace Kitpymes.Core.EntityFramework
         Task OpenTransactionAsync(IsolationLevel isolationLevel = IsolationLevel.ReadCommitted);
 
         /// <summary>
-        /// Guarda una operación en la base de datos.
+        /// Guarda los cambios y confirma la transacción abierta, si la hay.
         /// </summary>
-        /// <param name="useChangeTracker">Si utiliza el seguimiento de la operación.</param>
-        void Save(bool useChangeTracker = true);
+        void Save();
 
         /// <summary>
-        /// Guarda una operación en la base de datos.
+        /// Guarda los cambios y confirma la transacción abierta, si la hay.
         /// </summary>
-        /// <param name="useChangeTracker">Si utiliza el seguimiento de la operación.</param>
+        /// <param name="options">Opciones de este guardado.</param>
+        void Save(SaveOptions options);
+
+        /// <summary>
+        /// Guarda los cambios y confirma la transacción abierta, si la hay.
+        /// </summary>
+        /// <param name="cancellationToken">Para cancelar.</param>
         /// <returns>Task.</returns>
-        Task SaveAsync(bool useChangeTracker = true);
+        Task SaveAsync(CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Guarda los cambios y confirma la transacción abierta, si la hay.
+        /// </summary>
+        /// <param name="options">Opciones de este guardado.</param>
+        /// <param name="cancellationToken">Para cancelar.</param>
+        /// <returns>Task.</returns>
+        Task SaveAsync(SaveOptions options, CancellationToken cancellationToken);
     }
 }

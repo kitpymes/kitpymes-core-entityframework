@@ -76,7 +76,7 @@ namespace Kitpymes.Core.EntityFramework.Tests
             var expectedEnum = Email.Create(value);
             var expectedString = value;
 
-            var convert = EntityFrameworkConverter.ToEmail<Email>();
+            var convert = EntityFrameworkConverter.ToEmail();
 
             var actualEnum = convert.ConvertFromProvider(expectedString);
             var actualString = convert.ConvertToProvider(expectedEnum);
@@ -93,7 +93,7 @@ namespace Kitpymes.Core.EntityFramework.Tests
             var expectedEnum = Name.Create(value);
             var expectedString = value;
 
-            var convert = EntityFrameworkConverter.ToName<Name>();
+            var convert = EntityFrameworkConverter.ToName();
 
             var actualEnum = convert.ConvertFromProvider(expectedString);
             var actualString = convert.ConvertToProvider(expectedEnum);
@@ -110,13 +110,26 @@ namespace Kitpymes.Core.EntityFramework.Tests
             var expectedEnum = Subdomain.Create(value);
             var expectedString = value;
 
-            var convert = EntityFrameworkConverter.ToSubdomain<Subdomain>();
+            var convert = EntityFrameworkConverter.ToSubdomain();
 
             var actualEnum = convert.ConvertFromProvider(expectedString);
             var actualString = convert.ConvertToProvider(expectedEnum);
 
             Assert.AreEqual(expectedEnum.ToString(), actualEnum?.ToString());
             Assert.AreEqual(expectedString, actualString);
+        }
+
+        // Una fila guardada con una regla anterior se lee aunque hoy no se pudiera crear.
+        [TestMethod]
+        public void Leer_NoValidaNiCambiaLoGuardado()
+        {
+            Assert.AreEqual("no es un correo", ((Email)EntityFrameworkConverter.ToEmail().ConvertFromProvider("no es un correo")!).Value);
+            Assert.AreEqual("N4me!", ((Name)EntityFrameworkConverter.ToName().ConvertFromProvider("N4me!")!).Value);
+            Assert.AreEqual("MAYÚSCULAS", ((Subdomain)EntityFrameworkConverter.ToSubdomain().ConvertFromProvider("MAYÚSCULAS")!).Value);
+
+            var convert = EntityFrameworkConverter.ToValueObject<Email, string>();
+            Assert.AreEqual("no es un correo", ((Email)convert.ConvertFromProvider("no es un correo")!).Value);
+            Assert.AreEqual("ana@kitpymes.com", convert.ConvertToProvider(Email.Create("ana@kitpymes.com")));
         }
     }
 }

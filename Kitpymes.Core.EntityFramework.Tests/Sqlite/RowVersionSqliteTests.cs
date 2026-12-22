@@ -7,13 +7,13 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Kitpymes.Core.EntityFramework.Tests.Sqlite
 {
     /// <summary>
-    /// IRowVersion: una modificación normal se guarda con una versión nueva, y una versión distinta de la leída lanza.
+    /// IRowVersion: una modificación normal se guarda con una versión nueva, y guardar con una versión que ya no es la de la base lanza.
     /// </summary>
     [TestClass]
     public class RowVersionSqliteTests
     {
         [TestMethod]
-        public void WithChangeTracker_Modified_GuardaConAuditoriaYVersionNueva()
+        public void Guardar_Modified_GuardaConAuditoriaYVersionNueva()
         {
             using var db = new SqliteDatabase();
             var id = ChangeTrackerSqliteTests.Guardar(db, new AuditedEntity("ana"));
@@ -24,20 +24,13 @@ namespace Kitpymes.Core.EntityFramework.Tests.Sqlite
                 var entity = context.Set<AuditedEntity>().Single(x => x.Id == id);
                 entity.Name = "ana maría";
 
-                try
-                {
-                    context.WithChangeTracker("usuario-2");
-                }
-                catch (DbUpdateConcurrencyException)
-                {
-                    Assert.Fail("Una modificación sin nadie más en medio lanza DbUpdateConcurrencyException.");
-                }
+                context.UserId = "usuario-2";
+                context.SaveChanges();
 
                 var entry = context.Entry(entity);
                 Assert.AreEqual("usuario-2", entry.Property(IAuditedModification.ModifiedUserId).CurrentValue);
                 Assert.IsNotNull(entry.Property(IAuditedModification.ModifiedDate).CurrentValue);
                 Assert.AreNotEqual(1L, entry.Property(IRowVersion.RowVersion).CurrentValue, "No sube la versión.");
-                context.SaveChanges();
             }
 
             using var other = db.NewContext();
@@ -45,29 +38,49 @@ namespace Kitpymes.Core.EntityFramework.Tests.Sqlite
         }
 
         [TestMethod]
-        public void WithChangeTracker_Modified_VersionDistintaDeLaLeida_Lanza()
+        public void Guardar_ConLaVersionDeOtro_Lanza()
         {
             using var db = new SqliteDatabase();
             var id = ChangeTrackerSqliteTests.Guardar(db, new AuditedEntity("ana"));
-            using var context = db.NewContext();
-            var entity = context.Set<AuditedEntity>().Single(x => x.Id == id);
-            entity.Name = "otra";
-            var entry = context.Entry(entity).Property(IRowVersion.RowVersion);
-            entry.CurrentValue = (long)entry.OriginalValue! - 1;
+            using var uno = db.NewContext();
+            using var otro = db.NewContext();
+            uno.Set<AuditedEntity>().Single(x => x.Id == id).Name = "uno";
+            otro.Set<AuditedEntity>().Single(x => x.Id == id).Name = "otro";
 
-            var exception = Assert.ThrowsExactly<DbUpdateConcurrencyException>(() => context.WithChangeTracker("usuario-2"));
-            StringAssert.Contains(exception.Message, "modificado por otro usuario");
+            uno.SaveChanges();
+
+            Assert.ThrowsExactly<DbUpdateConcurrencyException>(() => otro.SaveChanges());
+            using var check = db.NewContext();
+            Assert.AreEqual("uno", check.Set<AuditedEntity>().Single(x => x.Id == id).Name, "El segundo ha pisado al primero.");
         }
 
         [TestMethod]
-        public void WithChangeTracker_Modified_SinUsuario_Lanza()
+        public void Guardar_DosVecesEnElMismoMilisegundo_SubeLaVersion()
+        {
+            using var db = new SqliteDatabase();
+            var id = ChangeTrackerSqliteTests.Guardar(db, new AuditedEntity("ana"));
+            var futura = DateTimeOffset.UtcNow.AddDays(1).ToUnixTimeMilliseconds();
+            using var context = db.NewContext();
+            context.Database.ExecuteSqlRaw("UPDATE AuditedEntity SET RowVersion = {0}", futura);
+            var entity = context.Set<AuditedEntity>().Single(x => x.Id == id);
+            entity.Name = "otra";
+
+            context.SaveChanges();
+
+            Assert.AreEqual(futura + 1, context.Entry(entity).Property(IRowVersion.RowVersion).CurrentValue);
+        }
+
+        [TestMethod]
+        public void Guardar_Modified_SinUsuario_Lanza()
         {
             using var db = new SqliteDatabase();
             var id = ChangeTrackerSqliteTests.Guardar(db, new AuditedEntity("ana"));
             using var context = db.NewContext();
             context.Set<AuditedEntity>().Single(x => x.Id == id).Name = "otra";
 
-            Assert.ThrowsExactly<Kitpymes.Core.Shared.Util.SharedException>(() => context.WithChangeTracker<string?>(null));
+            context.UserId = null;
+
+            Assert.ThrowsExactly<InvalidOperationException>(() => context.SaveChanges());
         }
     }
 }

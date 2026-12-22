@@ -41,7 +41,15 @@ namespace Kitpymes.Core.EntityFramework.Tests.Sqlite
         {
         }
 
+        public object? UserId { get; set; } = "usuario-1";
+
+        public object? TenantId { get; set; } = "t1";
+
         protected abstract bool Filters { get; }
+
+        protected override object? CurrentUserId => UserId;
+
+        protected override object? CurrentTenantId => TenantId;
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {

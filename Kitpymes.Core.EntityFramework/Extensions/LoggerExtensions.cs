@@ -42,14 +42,14 @@ public static class LoggerExtensions
         {
             if (context.ToThrowIfNullOrEmpty().ChangeTracker.HasChanges())
             {
-                Console.WriteLine(context.ChangeTracker.DebugView.LongView);
+                Console.WriteLine(context.ChangeTracker.DebugView.ShortView);
             }
         }
 
         return context;
     }
 
-    internal static DbContextOptionsBuilder WithLogError(this DbContextOptionsBuilder optionsBuilder, bool enabled = true, bool sensitiveData = true)
+    internal static DbContextOptionsBuilder WithLogError(this DbContextOptionsBuilder optionsBuilder, bool enabled = true, bool sensitiveData = false)
     {
         if (enabled)
         {

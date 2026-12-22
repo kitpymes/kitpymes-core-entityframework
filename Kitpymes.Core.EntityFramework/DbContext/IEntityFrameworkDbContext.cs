@@ -34,9 +34,23 @@ namespace Kitpymes.Core.EntityFramework
         /// <summary>
         /// Guarda una operación en la base de datos.
         /// </summary>
+        /// <param name="options">Opciones de este guardado.</param>
+        void SaveChanges(SaveOptions options);
+
+        /// <summary>
+        /// Guarda una operación en la base de datos.
+        /// </summary>
         /// <param name="cancellationToken">Para observar mientras espera a que se complete la tarea.</param>
         /// <returns>Task.</returns>
         Task SaveChangesAsync(CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Guarda una operación en la base de datos.
+        /// </summary>
+        /// <param name="options">Opciones de este guardado.</param>
+        /// <param name="cancellationToken">Para observar mientras espera a que se complete la tarea.</param>
+        /// <returns>Task.</returns>
+        Task SaveChangesAsync(SaveOptions options, CancellationToken cancellationToken);
 
         /// <summary>
         /// Guarda una operación en la base de datos con transacciones.
@@ -47,9 +61,25 @@ namespace Kitpymes.Core.EntityFramework
         /// <summary>
         /// Guarda una operación en la base de datos con transacciones.
         /// </summary>
+        /// <param name="options">Opciones de este guardado.</param>
+        /// <param name="isolationLevel">Especifica el comportamiento de bloqueo de transacciones para la conexión.</param>
+        void SaveChangesWithTransaction(SaveOptions options, IsolationLevel isolationLevel = IsolationLevel.ReadCommitted);
+
+        /// <summary>
+        /// Guarda una operación en la base de datos con transacciones.
+        /// </summary>
         /// <param name="isolationLevel">Especifica el comportamiento de bloqueo de transacciones para la conexión.</param>
         /// <param name="cancellationToken">Para observar mientras espera a que se complete la tarea.</param>
         /// <returns>Task.</returns>
         Task SaveChangesWithTransactionAsync(IsolationLevel isolationLevel = IsolationLevel.ReadCommitted, CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Guarda una operación en la base de datos con transacciones.
+        /// </summary>
+        /// <param name="options">Opciones de este guardado.</param>
+        /// <param name="isolationLevel">Especifica el comportamiento de bloqueo de transacciones para la conexión.</param>
+        /// <param name="cancellationToken">Para observar mientras espera a que se complete la tarea.</param>
+        /// <returns>Task.</returns>
+        Task SaveChangesWithTransactionAsync(SaveOptions options, IsolationLevel isolationLevel = IsolationLevel.ReadCommitted, CancellationToken cancellationToken = default);
     }
 }

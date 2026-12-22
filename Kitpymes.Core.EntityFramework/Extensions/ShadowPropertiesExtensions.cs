@@ -12,6 +12,7 @@ using Kitpymes.Core.Entities;
 using Kitpymes.Core.Entities.ShadowProperties;
 using Kitpymes.Core.Shared.Extensions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata;
 
 /*
    Clase de extensión ShadowPropertiesExtensions
@@ -69,7 +70,7 @@ public static class ShadowPropertiesExtensions
     ///     </item>
     ///     <item>
     ///         <term>IRowVersion</term>
-    ///         <description>Agrega y configura la propiedad "IRowVersion.RowVersion" | Type: long | Required: true.</description>
+    ///         <description>Agrega y configura la propiedad "IRowVersion.RowVersion" | Type: long | Required: true | Token de concurrencia: guardar con una versión que ya no es la de la base lanza DbUpdateConcurrencyException.</description>
     ///     </item>
     /// </list>
     /// </summary>
@@ -134,7 +135,7 @@ public static class ShadowPropertiesExtensions
 
                 if (typeof(IRowVersion).IsAssignableFrom(entity))
                 {
-                    modelBuilder?.Entity(entity).Property<long>(IRowVersion.RowVersion).IsRequired();
+                    modelBuilder?.Entity(entity).Property<long>(IRowVersion.RowVersion).IsRequired().IsConcurrencyToken();
                 }
             }
         }
@@ -143,7 +144,8 @@ public static class ShadowPropertiesExtensions
     }
 
     /// <summary>
-    /// Configura la propiedad 'TenantId' a las entidades que implementen la interface 'ITenant'.
+    /// Configura la propiedad 'TenantId' a las entidades que implementen la interface 'ITenant' y activa sus comprobaciones
+    /// al guardar: hay que llamarlo después de configurar todas las entidades.
     /// </summary>
     /// <typeparam name="TTenant">Tipo de dato de la clase tenant.</typeparam>
     /// <typeparam name="TTenantId">Tipo de dato del id del tenant.</typeparam>
@@ -159,7 +161,11 @@ public static class ShadowPropertiesExtensions
 
             foreach (var entity in entities)
             {
-                modelBuilder.Entity(entity).Property<TTenantId>(ITenant.TenantId);
+                // El inquilino de una entidad guardada no se cambia: EF lanza si la propiedad queda modificada. Y al ser
+                // token, cada UPDATE y DELETE lo lleva en el WHERE: con un inquilino puesto a mano no se toca la fila de otro.
+                modelBuilder.Entity(entity).Property<TTenantId>(ITenant.TenantId).IsConcurrencyToken().Metadata.SetAfterSaveBehavior(PropertySaveBehavior.Throw);
+
+                modelBuilder.Model.SetAnnotation(ModelRulesConvention.TenantAnnotation, true);
             }
         }
 

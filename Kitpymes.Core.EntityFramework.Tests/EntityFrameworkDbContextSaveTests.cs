@@ -146,12 +146,12 @@ namespace Kitpymes.Core.EntityFramework.Tests
                 "SaveChangesAsync" => context.SaveChangesAsync(),
                 "SaveChangesWithTransaction" => Task.Run(() => context.SaveChangesWithTransaction()),
                 "SaveChangesWithTransactionAsync" => context.SaveChangesWithTransactionAsync(),
-                "UnitOfWork.Save" => Task.Run(() => unitOfWork.Save(useChangeTracker: false)),
-                "UnitOfWork.SaveAsync" => unitOfWork.SaveAsync(useChangeTracker: false),
+                "UnitOfWork.Save" => Task.Run(() => unitOfWork.Save()),
+                "UnitOfWork.SaveAsync" => unitOfWork.SaveAsync(),
                 "UnitOfWork.Save con transacción" => Task.Run(() =>
                 {
                     unitOfWork.OpenTransaction();
-                    unitOfWork.Save(useChangeTracker: false);
+                    unitOfWork.Save();
                 }),
                 "UnitOfWork.SaveAsync con transacción" => GuardarConTransaccionAsync(unitOfWork),
                 _ => throw new ArgumentOutOfRangeException(nameof(guardado), guardado, null),
@@ -161,7 +161,7 @@ namespace Kitpymes.Core.EntityFramework.Tests
         private static async Task GuardarConTransaccionAsync(FakeUnitOfWork unitOfWork)
         {
             await unitOfWork.OpenTransactionAsync().ConfigureAwait(false);
-            await unitOfWork.SaveAsync(useChangeTracker: false).ConfigureAwait(false);
+            await unitOfWork.SaveAsync().ConfigureAwait(false);
         }
 
         private static FakeContext CrearContexto(string nombre, IInterceptor? interceptor)

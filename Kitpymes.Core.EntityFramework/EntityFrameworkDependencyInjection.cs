@@ -15,7 +15,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using static System.Formats.Asn1.AsnWriter;
 
 /*
     Clase de extensión EntityFrameworkDependencyInjection
@@ -39,7 +38,20 @@ public static class EntityFrameworkDependencyInjection
     /// <returns>TDbContext | ApplicationException.</returns>
     public static IServiceCollection LoadDatabase<TDbContext>(this IServiceCollection services)
         where TDbContext : EntityFrameworkDbContext
+        => services.LoadDatabase<TDbContext>(_ => { });
+
+    /// <summary>
+    /// Carga la configuración de la base de datos, con las opciones de este contexto.
+    /// </summary>
+    /// <typeparam name="TDbContext">Tipo de contexto.</typeparam>
+    /// <param name="services">Collección de servicios.</param>
+    /// <param name="options">Lo de este contexto: permisos, historial de migraciones, tope de los eventos. Gana a la configuración. El proveedor sale de ella: <c>WithOptions</c> no se usa.</param>
+    /// <returns>TDbContext | ApplicationException.</returns>
+    public static IServiceCollection LoadDatabase<TDbContext>(this IServiceCollection services, Action<EntityFrameworkOptions> options)
+        where TDbContext : EntityFrameworkDbContext
     {
+        ArgumentNullException.ThrowIfNull(options);
+
         var databaseSettings = services.ToSettings<DatabaseSettings>().ToThrowIfNullOrEmpty();
 
         var dbProvider = databaseSettings.DbProvider.ToEnum<DbProvider>();
@@ -47,10 +59,14 @@ public static class EntityFrameworkDependencyInjection
         switch (dbProvider)
         {
             case DbProvider.Memory:
-                services.LoadInMemoryDatabase<TDbContext>();
+                var memoryOptions = new EntityFrameworkOptions();
+                options(memoryOptions);
+                services.LoadContext<TDbContext>(memoryOptions.EntityFrameworkSettings.WithInMemoryDatabase(typeof(TDbContext).Name, null));
                 break;
             case DbProvider.SqlServer:
-                services.LoadSqlServer<TDbContext>(databaseSettings.SqlServerSettings);
+                var sqlServerOptions = databaseSettings.SqlServerSettings.ToThrowIfNullOrEmpty().ToOptions();
+                options(sqlServerOptions);
+                services.LoadSqlServer<TDbContext>(sqlServerOptions.SqlServerSettings);
                 break;
             case DbProvider.SQLite:
             default:
@@ -72,10 +88,25 @@ public static class EntityFrameworkDependencyInjection
         this IServiceCollection services)
       where TIDbContext : class
       where TDbContext : EntityFrameworkDbContext, TIDbContext
+        => services.LoadDatabase<TIDbContext, TDbContext>(_ => { });
+
+    /// <summary>
+    /// Carga la configuración de la base de datos, con las opciones de este contexto.
+    /// </summary>
+    /// <typeparam name="TIDbContext">Tipo de interfaz del contexto.</typeparam>
+    /// <typeparam name="TDbContext">Tipo de contexto.</typeparam>
+    /// <param name="services">Collección de servicios.</param>
+    /// <param name="options">Lo de este contexto: permisos, historial de migraciones, tope de los eventos. Gana a la configuración. El proveedor sale de ella: <c>WithOptions</c> no se usa.</param>
+    /// <returns>TDbContext | ApplicationException.</returns>
+    public static IServiceCollection LoadDatabase<TIDbContext, TDbContext>(
+        this IServiceCollection services,
+        Action<EntityFrameworkOptions> options)
+      where TIDbContext : class
+      where TDbContext : EntityFrameworkDbContext, TIDbContext
     {
         services.AddScoped<TIDbContext, TDbContext>();
 
-        return services.LoadDatabase<TDbContext>();
+        return services.LoadDatabase<TDbContext>(options);
     }
 
     #region SqlServer
@@ -92,19 +123,9 @@ public static class EntityFrameworkDependencyInjection
        SqlServerSettings? sqlServerSettings)
     where TDbContext : EntityFrameworkDbContext
     {
-        sqlServerSettings.ToThrowIfNullOrEmpty();
+        var settings = sqlServerSettings.ToThrowIfNullOrEmpty();
 
-        var entityFrameworkSettings = sqlServerSettings as EntityFrameworkSettings;
-
-        var sensitiveData = services.ToSensitiveDataLogging(sqlServerSettings);
-
-        entityFrameworkSettings.DbContextOptions = dbContextOptions => dbContextOptions
-            .UseSqlServer(sqlServerSettings.Connection, sqlServerSettings.SqlServerOptions)
-            .WithLogError(sqlServerSettings.LogErrors == true, sensitiveData);
-
-        var context = services.LoadContext<TDbContext>(entityFrameworkSettings);
-
-        return context;
+        return services.LoadContext<TDbContext>(services.WithSqlServer(settings));
     }
 
     /// <summary>
@@ -167,13 +188,7 @@ public static class EntityFrameworkDependencyInjection
             .AddScoped<EntityFrameworkDbContext, TDbContext>()
             .AddScoped<IEntityFrameworkUnitOfWork, TUnitOfWork>();
 
-        var sensitiveData = services.ToSensitiveDataLogging(settings);
-
-        settings.DbContextOptions = dbContextOptions => dbContextOptions
-                .UseSqlServer(settings.Connection, settings.SqlServerOptions)
-                .WithLogError(settings.LogErrors == true, sensitiveData);
-
-        return services.LoadContext<TDbContext>(settings);
+        return services.LoadContext<TDbContext>(services.WithSqlServer(settings));
     }
 
     #endregion SqlServerWithUnitOfWork
@@ -193,16 +208,7 @@ public static class EntityFrameworkDependencyInjection
         Action<InMemoryDbContextOptionsBuilder>? inMemoryDbContextOptions = null,
         string? databaseName = null)
             where TDbContext : DbContext
-    {
-        databaseName ??= typeof(TDbContext).Name;
-
-        void ContextOptions(EntityFrameworkOptions dbContextOptions) => dbContextOptions
-            .WithOptions(options => options
-                .UseInMemoryDatabase(databaseName, inMemoryDbContextOptions)
-                .WithLogError());
-
-        return services.LoadContext<TDbContext>(ContextOptions);
-    }
+        => services.LoadContext<TDbContext>(new EntityFrameworkSettings().WithInMemoryDatabase(databaseName ?? typeof(TDbContext).Name, inMemoryDbContextOptions));
 
     #endregion Inmemory
 
@@ -239,25 +245,19 @@ public static class EntityFrameworkDependencyInjection
     {
         var settings = entityFrameworkSettings.ToThrowIfNullOrEmpty();
 
-        services.ToThrowIfUnsafeOutsideDevelopment(settings);
+        services.ToThrowIfUnsafe(settings);
 
         var context = services
-            .AddDbContextFactory<TDbContext>(settings.DbContextOptions, ServiceLifetime.Scoped)
+            .AddDbContextFactory<TDbContext>(options => options.WithContextOptions(settings), ServiceLifetime.Scoped)
                 .ToService<TDbContext>()
                     .ToThrowIfNullOrEmpty();
 
-        if (settings.Delete == true)
-        {
-            context.Database.EnsureDeleted();
-        }
+        // Construye el modelo ya: lo que no cuadra falla al arrancar y no en el primer uso.
+        _ = context.Model;
 
-        if (settings.Create == true)
+        if (settings.Delete == true || settings.Create == true || settings.Migrate == true)
         {
-            context.Database.EnsureCreated();
-        }
-        else if (settings.Migrate == true)
-        {
-            context.Database.Migrate();
+            services.ToPreparedDatabases().Prepare(context, settings);
         }
 
         return context;
@@ -267,15 +267,13 @@ public static class EntityFrameworkDependencyInjection
 
     #region Private
 
-    // Hasta la 2.2.0, WithDelete, WithCreate y WithMigrate de SqlServerOptions no llegaban a la configuración y no
-    // hacían nada. Desde la 2.3.0 se aplican, pero fuera de Development sólo con un permiso dado desde código: un
-    // WithDelete() olvidado no puede borrar la base de producción. Antes de tocar la base y en todos los caminos (también
-    // si la configuración de SqlServerOptions se pasa a mano). Lo que no viene de esos With (appsettings, la propiedad
-    // asignada a mano) sigue como en la 2.2.0 hasta la 3.0.0.
-    private static void ToThrowIfUnsafeOutsideDevelopment(this IServiceCollection services, EntityFrameworkSettings settings)
+    // Borrar exige siempre un permiso dado desde código, también en Development: un "Delete": true olvidado en la
+    // configuración no puede vaciar una base. Crear y migrar, sólo en Development salvo permiso. Antes de tocar la base y
+    // por cualquier camino, porque todos acaban en LoadContext.
+    private static void ToThrowIfUnsafe(this IServiceCollection services, EntityFrameworkSettings settings)
     {
-        var delete = settings.Delete == true && settings.DeleteFromSqlServerOptions && !settings.AllowDeleteOutsideDevelopment;
-        var createOrMigrate = (settings.Create == true || settings.Migrate == true) && settings.CreateOrMigrateFromSqlServerOptions && !settings.AllowCreateOrMigrateOutsideDevelopment;
+        var delete = settings.Delete == true && !settings.AllowDeleteOutsideDevelopment;
+        var createOrMigrate = (settings.Create == true || settings.Migrate == true) && !settings.AllowCreateOrMigrateOutsideDevelopment;
 
         if (!delete && !createOrMigrate)
         {
@@ -283,27 +281,94 @@ public static class EntityFrameworkDependencyInjection
         }
 
         var environment = services.ToEnvironmentName();
-
-        if (string.Equals(environment, Environments.Development, StringComparison.OrdinalIgnoreCase))
-        {
-            return;
-        }
+        var development = IsDevelopment(environment);
 
         Verify.ToThrowIf(
-            $"WithDelete borra la base al arrancar y el entorno es '{environment}', no Development: no se ejecuta. Si de verdad hay que borrarla fuera de Development, WithAllowDeleteOutsideDevelopment().",
-            () => delete);
+            "Delete borra la base en cada arranque y no hay permiso: no se ejecuta. El permiso se da desde código, con WithAllowDelete(), y vale sólo en Development.",
+            () => delete && development && !settings.AllowDelete);
 
         Verify.ToThrowIf(
-            $"WithCreate o WithMigrate cambian la base al arrancar y el entorno es '{environment}', no Development: no se ejecutan. Para permitirlo fuera de Development, WithAllowCreateOrMigrateOutsideDevelopment().",
-            () => createOrMigrate);
+            $"Delete borra la base en cada arranque y el entorno es '{environment}', no Development: no se ejecuta. Si de verdad hay que borrarla fuera de Development, WithAllowDeleteOutsideDevelopment().",
+            () => delete && !development);
+
+        Verify.ToThrowIf(
+            $"Create o Migrate cambian la base al arrancar y el entorno es '{environment}', no Development: no se ejecutan. Para permitirlo fuera de Development, WithAllowCreateOrMigrateOutsideDevelopment().",
+            () => createOrMigrate && !development);
     }
 
-    // WithLogErrors de SqlServerOptions, que hasta la 2.2.0 no hacía nada, no vuelca los valores de los parámetros
-    // (datos personales) fuera de Development. LogErrors de appsettings sigue como en la 2.2.0.
-    private static bool ToSensitiveDataLogging(this IServiceCollection services, EntityFrameworkSettings settings)
-        => settings.LogErrors != true
-            || !settings.LogErrorsFromSqlServerOptions
-            || string.Equals(services.ToEnvironmentName(), Environments.Development, StringComparison.OrdinalIgnoreCase);
+    private static bool IsDevelopment(string environment) => string.Equals(environment, Environments.Development, StringComparison.OrdinalIgnoreCase);
+
+    // Las opciones de la aplicación, más las que la librería lleva hasta el contexto.
+    private static void WithContextOptions(this DbContextOptionsBuilder options, EntityFrameworkSettings settings)
+    {
+        settings.DbContextOptions?.Invoke(options);
+
+        var infrastructure = (IDbContextOptionsBuilderInfrastructure)options;
+
+        infrastructure.AddOrUpdateExtension(new ContextOptionsExtension(settings.DomainEventsMaxRounds));
+
+        // Con la base en memoria no hay extensión relacional ni migraciones.
+        if (settings.MigrationsHistoryTable is not null && options.Options.Extensions.OfType<RelationalOptionsExtension>().SingleOrDefault() is { } relational)
+        {
+            infrastructure.AddOrUpdateExtension(relational
+                .WithMigrationsHistoryTableName(settings.MigrationsHistoryTable)
+                .WithMigrationsHistoryTableSchema(settings.MigrationsHistorySchema));
+        }
+    }
+
+    // Los valores de los parámetros (datos personales) sólo salen en el registro en Development.
+    private static EntityFrameworkSettings WithSqlServer(this IServiceCollection services, SqlServerSettings settings)
+    {
+        var logErrors = settings.LogErrors == true;
+        var sensitiveData = logErrors && IsDevelopment(services.ToEnvironmentName());
+
+        settings.DbContextOptions = options => options
+            .UseSqlServer(settings.Connection, settings.SqlServerOptions)
+            .WithLogError(logErrors, sensitiveData);
+
+        return settings;
+    }
+
+    private static EntityFrameworkSettings WithInMemoryDatabase(this EntityFrameworkSettings settings, string databaseName, Action<InMemoryDbContextOptionsBuilder>? inMemoryDbContextOptions)
+    {
+        settings.DbContextOptions = options => options
+            .UseInMemoryDatabase(databaseName, inMemoryDbContextOptions)
+            .WithLogError(sensitiveData: false);
+
+        return settings;
+    }
+
+    // Una copia: lo que pide un contexto no pasa al siguiente, que lee la misma configuración.
+    private static SqlServerOptions ToOptions(this SqlServerSettings settings)
+    {
+        var options = new SqlServerOptions();
+
+        options.SqlServerSettings.Connection = settings.Connection;
+        options.SqlServerSettings.SqlServerOptions = settings.SqlServerOptions;
+        options.SqlServerSettings.Enabled = settings.Enabled;
+        options.SqlServerSettings.Create = settings.Create;
+        options.SqlServerSettings.Migrate = settings.Migrate;
+        options.SqlServerSettings.Delete = settings.Delete;
+        options.SqlServerSettings.LogErrors = settings.LogErrors;
+        options.SqlServerSettings.AllowDelete = settings.AllowDelete;
+        options.SqlServerSettings.AllowDeleteOutsideDevelopment = settings.AllowDeleteOutsideDevelopment;
+        options.SqlServerSettings.AllowCreateOrMigrateOutsideDevelopment = settings.AllowCreateOrMigrateOutsideDevelopment;
+
+        return options;
+    }
+
+    private static PreparedDatabases ToPreparedDatabases(this IServiceCollection services)
+    {
+        if (services.FirstOrDefault(x => x.ServiceType == typeof(PreparedDatabases) && !x.IsKeyedService)?.ImplementationInstance is PreparedDatabases prepared)
+        {
+            return prepared;
+        }
+
+        prepared = new PreparedDatabases();
+        services.AddSingleton(prepared);
+
+        return prepared;
+    }
 
     // El entorno de la aplicación: el IHostEnvironment registrado (el que registran WebApplication y el host de .NET)
     // y, si no hay ninguno, ASPNETCORE_ENVIRONMENT o DOTNET_ENVIRONMENT. Sin nada, Production, como el host de .NET.

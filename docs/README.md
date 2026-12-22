@@ -402,6 +402,8 @@ entidad que no es `ITenant`) e `IsActiveOnCreate` (entidades que nacen inactivas
 - **Borrado:** es lógico si la entidad es `IDelete` o `IAuditedDeletion`; si no, se borra la fila. Los tipos propios y los
   dependientes de una entidad marcada como borrada se conservan. La cascada se hace al guardar, no en `Remove`. Un dependiente de borrado lógico se marca con su
   principal sólo si está cargado.
+  Lo que cuelgue en cascada de una entidad que se borra de verdad se borra con ella (si es de borrado lógico, el modelo no
+  se construye). Lo cargado pasa por las comprobaciones; lo no cargado lo borra la base sin aviso, sea del inquilino que sea: si no debe pasar, `OnDelete(DeleteBehavior.Restrict)`.
 - **Inquilino:** sólo se escribe en el de la sesión. Para escribir en otro, `SaveOptions.ForTenants(id)` en ese guardado.
   Lo que devuelva `TenantIdOf` para una entidad que no es `ITenant` tiene que salir de algo que no cambie, como su clave.
 - **Concurrencia:** en las entidades `IRowVersion`, guardar con una versión que ya no es la de la base lanza

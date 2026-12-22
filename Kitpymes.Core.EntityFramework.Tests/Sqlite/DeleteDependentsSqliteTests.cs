@@ -67,6 +67,23 @@ namespace Kitpymes.Core.EntityFramework.Tests.Sqlite
         public string Text { get; set; } = string.Empty;
 
         public Guid ClientId { get; set; }
+
+        public List<InvoiceLine> Lines { get; } = new();
+    }
+
+    /// <summary>Dependiente de borrado lógico de otro que también lo es.</summary>
+    public class InvoiceLine : EntityBase<Guid>, IDelete
+    {
+        public InvoiceLine(string text)
+            : base(Guid.NewGuid()) => Text = text;
+
+        private InvoiceLine()
+        {
+        }
+
+        public string Text { get; set; } = string.Empty;
+
+        public Guid InvoiceId { get; set; }
     }
 
     public class Course : EntityBase<Guid>
@@ -107,7 +124,9 @@ namespace Kitpymes.Core.EntityFramework.Tests.Sqlite
             {
                 b.Ignore(x => x.DomainEvents);
                 b.HasOne<Client>().WithMany(x => x.Invoices).HasForeignKey(x => x.ClientId);
+                b.HasMany(x => x.Lines).WithOne().HasForeignKey(x => x.InvoiceId);
             });
+            modelBuilder.Entity<InvoiceLine>().Ignore(x => x.DomainEvents);
             modelBuilder.WithShadowProperties<Client, Guid>();
             modelBuilder.WithTenantShadowProperty<Client, Guid>();
         }
@@ -583,6 +602,29 @@ namespace Kitpymes.Core.EntityFramework.Tests.Sqlite
 
             Assert.AreEqual("2020 22222222", db.Scalar("SELECT substr(DeletedDate, 1, 4) || ' ' || substr(DeletedUserId, 1, 8) FROM Invoice WHERE Text = 'vieja'"));
             Assert.AreEqual(1L, db.Scalar("SELECT IsDelete FROM Invoice WHERE Text = 'nueva' AND DeletedDate > '2021'"));
+        }
+
+        [TestMethod]
+        public void BorradoLogico_LlegaAlDependienteDelDependiente()
+        {
+            using var db = new ClientDatabase();
+            var id = db.Client(A);
+            using (var context = db.New())
+            {
+                var invoice = new Invoice("factura") { ClientId = id };
+                invoice.Lines.Add(new InvoiceLine("línea"));
+                context.Add(invoice);
+                context.SaveChanges();
+            }
+
+            using (var context = db.New())
+            {
+                context.Remove(context.Set<Client>().Include(x => x.Invoices).ThenInclude(x => x.Lines).Single());
+                context.SaveChanges();
+            }
+
+            Assert.AreEqual(1L, db.Scalar("SELECT COUNT(*) FROM Invoice WHERE IsDelete = 1"));
+            Assert.AreEqual(1L, db.Scalar("SELECT COUNT(*) FROM InvoiceLine WHERE IsDelete = 1"));
         }
 
         private static double TimeToDelete(SaveDatabase db, int count)
